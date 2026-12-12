@@ -11,9 +11,30 @@ use Bespredel\Wafu\Registry\PatternRegistry;
 final class KernelBootstrapper
 {
     /**
+     * Sections that may be updated by a signed remote ruleset.
+     */
+    private const REMOTE_ALLOWED_SECTIONS = [
+        'pipeline',
+        'actions',
+        'patterns',
+        'modules',
+    ];
+
+    /**
+     * Configuration keys that must always remain local.
+     */
+    private const LOCAL_ONLY_KEYS = [
+        'enabled',
+        'mode',
+        'trusted_proxies',
+        'trust_forwarded_headers',
+        'remote_rules',
+    ];
+
+    /**
      * Bootstrap the kernel.
      *
-     * @param array $localConfig Local configuration
+     * @param array      $localConfig  Local configuration
      * @param array|null $remoteConfig Remote configuration
      *
      * @return array
@@ -24,7 +45,11 @@ final class KernelBootstrapper
 
         $actionRegistry = new ActionRegistry($config['actions'] ?? []);
         $patternRegistry = new PatternRegistry($config['patterns'] ?? []);
-        $moduleRegistry = new ModuleRegistry($config['modules'] ?? [], $actionRegistry, $patternRegistry);
+        $moduleRegistry = new ModuleRegistry(
+            $config['modules'] ?? [],
+            $actionRegistry,
+            $patternRegistry
+        );
 
         $engine = new Engine(
             $moduleRegistry,
@@ -51,6 +76,7 @@ final class KernelBootstrapper
     private function resolveMode(array $config): string
     {
         $mode = (string)($config['mode'] ?? Engine::MODE_ENFORCE);
+
         if (!in_array($mode, [Engine::MODE_ENFORCE, Engine::MODE_REPORT], true)) {
             return Engine::MODE_ENFORCE;
         }
@@ -59,9 +85,12 @@ final class KernelBootstrapper
     }
 
     /**
-     * Merge the configurations.
+     * Merge local and remote configurations.
      *
-     * @param array $local Local configuration
+     * Remote configuration is restricted to explicitly allowed sections.
+     * Critical application settings always remain local.
+     *
+     * @param array      $local  Local configuration
      * @param array|null $remote Remote configuration
      *
      * @return array
@@ -72,18 +101,106 @@ final class KernelBootstrapper
             return $local;
         }
 
-        $rr = (array)($local['remote_rules'] ?? []);
-        $strategy = (string)($rr['merge_strategy'] ?? 'remote_wins');
-        $localRemoteRules = $local['remote_rules'] ?? null;
+        $remoteRules = (array)($local['remote_rules'] ?? []);
+        $strategy = ($remoteRules['merge_strategy'] ?? 'remote_wins') === 'local_wins'
+            ? 'local_wins'
+            : 'remote_wins';
 
-        $merged = $strategy === 'local_wins'
-            ? array_replace_recursive($remote, $local)
-            : array_replace_recursive($local, $remote);
+        foreach (self::REMOTE_ALLOWED_SECTIONS as $section) {
+            if (!array_key_exists($section, $remote)) {
+                continue;
+            }
 
-        if ($localRemoteRules !== null) {
-            $merged['remote_rules'] = $localRemoteRules;
+            if (!is_array($remote[$section])) {
+                continue;
+            }
+
+            $localSection = $local[$section] ?? [];
+
+            if (!is_array($localSection)) {
+                continue;
+            }
+
+            $remoteSection = $remote[$section];
+
+            // Do not allow remote rules to introduce arbitrary modules/actions.
+            if (in_array($section, ['actions', 'modules'], true)) {
+                $remoteSection = array_intersect_key($remoteSection, $localSection);
+            }
+
+            $mergedSection = $this->mergeValues($localSection, $remoteSection, $strategy);
+
+            // Class names are always defined by the local application.
+            if (in_array($section, ['actions', 'modules'], true)) {
+                foreach ($localSection as $name => $definition) {
+                    if (
+                        !is_array($definition)
+                        || !array_key_exists('class', $definition)
+                        || !isset($mergedSection[$name])
+                        || !is_array($mergedSection[$name])
+                    ) {
+                        continue;
+                    }
+
+                    $mergedSection[$name]['class'] = $definition['class'];
+                }
+            }
+
+            $local[$section] = $mergedSection;
         }
 
-        return $merged;
+        // Explicitly preserve all local-only settings.
+        foreach (self::LOCAL_ONLY_KEYS as $key) {
+            if (array_key_exists($key, $local)) {
+                continue;
+            }
+
+            unset($local[$key]);
+        }
+
+        return $local;
+    }
+
+    /**
+     * Recursively merge configuration values.
+     *
+     * Numeric lists are replaced as a whole instead of merged by index.
+     *
+     * @param array  $local    Local values
+     * @param array  $remote   Remote values
+     * @param string $strategy Merge strategy
+     *
+     * @return array
+     */
+    private function mergeValues(array $local, array $remote, string $strategy): array
+    {
+        if (array_is_list($local) || array_is_list($remote)) {
+            return $strategy === 'remote_wins' ? $remote : $local;
+        }
+
+        $result = $local;
+
+        foreach ($remote as $key => $remoteValue) {
+            if (!array_key_exists($key, $local)) {
+                if ($strategy === 'remote_wins') {
+                    $result[$key] = $remoteValue;
+                }
+
+                continue;
+            }
+
+            $localValue = $local[$key];
+            if (is_array($localValue) && is_array($remoteValue)) {
+                $result[$key] = $this->mergeValues($localValue, $remoteValue, $strategy);
+
+                continue;
+            }
+
+            if ($strategy === 'remote_wins') {
+                $result[$key] = $remoteValue;
+            }
+        }
+
+        return $result;
     }
 }
