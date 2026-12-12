@@ -9,7 +9,6 @@ use Bespredel\Wafu\Storage\FileStorage;
 final class SlidingWindowCounter
 {
     /**
-     * Constructor.
      *
      * @param FileStorage $storage
      */
@@ -28,40 +27,49 @@ final class SlidingWindowCounter
      */
     public function hit(string $key, int $limit, int $interval): array
     {
+        if ($limit <= 0 || $interval <= 0) {
+            throw new \InvalidArgumentException('Limit and interval must be greater than zero');
+        }
+
         $now = time();
         $windowStart = $now - $interval;
 
-        $data = $this->storage->read($key);
-        $buckets = $this->normalizeBuckets($data['b'] ?? []);
-        if ($buckets === [] && isset($data['t']) && is_array($data['t'])) {
-            foreach ($data['t'] as $ts) {
-                if (!is_numeric($ts)) {
-                    continue;
+        $updated = $this->storage->update(
+            $key,
+            function (?array $data) use ($now, $windowStart): array {
+                $buckets = $this->normalizeBuckets($data['b'] ?? []);
+
+                // Backward compatibility with the previous timestamp format.
+                if ($buckets === [] && isset($data['t']) && is_array($data['t'])) {
+                    foreach ($data['t'] as $timestamp) {
+                        if (!is_numeric($timestamp)) {
+                            continue;
+                        }
+
+                        $second = (int)$timestamp;
+
+                        if ($second > 0) {
+                            $buckets[$second] = ($buckets[$second] ?? 0) + 1;
+                        }
+                    }
                 }
-                $second = (int)$ts;
-                if ($second > 0) {
-                    $buckets[$second] = ($buckets[$second] ?? 0) + 1;
+
+                foreach ($buckets as $timestamp => $count) {
+                    if ($timestamp < $windowStart) {
+                        unset($buckets[$timestamp]);
+                    }
                 }
+
+                $buckets[$now] = ($buckets[$now] ?? 0) + 1;
+
+                return [
+                    'b'  => $buckets,
+                    'ls' => $now,
+                ];
             }
-        }
+        );
 
-        foreach ($buckets as $ts => $count) {
-            if ($ts < $windowStart) {
-                unset($buckets[$ts]);
-            }
-        }
-
-        $buckets[$now] = ($buckets[$now] ?? 0) + 1;
-
-        $total = 0;
-        foreach ($buckets as $count) {
-            $total += $count;
-        }
-
-        $this->storage->write($key, [
-            'b'  => $buckets,
-            'ls' => $now,
-        ]);
+        $total = array_sum($updated['b']);
 
         return [
             'count'    => $total,
@@ -83,16 +91,19 @@ final class SlidingWindowCounter
         }
 
         $normalized = [];
-        foreach ($rawBuckets as $ts => $count) {
-            if (!is_numeric($ts) || !is_numeric($count)) {
+
+        foreach ($rawBuckets as $timestamp => $count) {
+            if (!is_numeric($timestamp) || !is_numeric($count)) {
                 continue;
             }
 
-            $second = (int)$ts;
+            $second = (int)$timestamp;
             $hits = max(0, (int)$count);
+
             if ($second <= 0 || $hits <= 0) {
                 continue;
             }
+
             $normalized[$second] = $hits;
         }
 

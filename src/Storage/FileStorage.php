@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Storage;
 
+use Random\RandomException;
 use RuntimeException;
+use Throwable;
 
 /**
  * File-based storage for rate limiting and tracking.
@@ -20,7 +22,6 @@ final class FileStorage
     private int $lastCleanupAt = 0;
 
     /**
-     * Constructor.
      *
      * @param string $storageDir
      * @param int    $gcProbability    1/N requests triggers GC (e.g. 100 => 1%)
@@ -49,34 +50,40 @@ final class FileStorage
     public function read(string $key): ?array
     {
         $file = $this->getFilePath($key);
-
         $fp = @fopen($file, 'cb+');
+
         if ($fp === false) {
             return null;
         }
 
         $locked = false;
+
         try {
             if (!flock($fp, LOCK_SH | LOCK_NB)) {
                 return null;
             }
+
             $locked = true;
 
             $raw = stream_get_contents($fp);
+
             if ($raw === false || $raw === '') {
                 return null;
             }
 
             $data = json_decode($raw, true);
+
             if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
                 return null;
             }
+
             return $data;
         }
         finally {
             if ($locked && is_resource($fp)) {
                 @flock($fp, LOCK_UN);
             }
+
             if (is_resource($fp)) {
                 @fclose($fp);
             }
@@ -94,33 +101,102 @@ final class FileStorage
     public function write(string $key, array $data): bool
     {
         $file = $this->getFilePath($key);
-        $dir = dirname($file);
-
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            return false;
-        }
-
         $fp = @fopen($file, 'cb+');
+
         if ($fp === false) {
             return false;
         }
 
         $locked = false;
+
         try {
             if (!flock($fp, LOCK_EX | LOCK_NB)) {
                 return false;
             }
+
             $locked = true;
 
-            $this->rewrite($fp, $data);
-
-            return true;
+            return $this->rewrite($fp, $data);
         }
         finally {
             if ($locked && is_resource($fp)) {
                 @flock($fp, LOCK_UN);
             }
+
             if (is_resource($fp)) {
+                @fclose($fp);
+            }
+        }
+    }
+
+    /**
+     * Atomically update a storage record.
+     *
+     * The callback receives the current record or null when it does not exist.
+     * It must return the complete new record.
+     *
+     * @param string                  $key The key to update
+     * @param callable(?array): array $callback
+     *
+     * @return array Updated record
+     *
+     * @throws RuntimeException
+     */
+    public function update(string $key, callable $callback): array
+    {
+        $file = $this->getFilePath($key);
+        $fp = @fopen($file, 'c+b');
+
+        if ($fp === false) {
+            throw new RuntimeException('Unable to open storage file');
+        }
+
+        try {
+            // Wait for other workers instead of treating lock contention as missing data.
+            if (!flock($fp, LOCK_EX)) {
+                throw new RuntimeException('Unable to acquire storage lock');
+            }
+
+            rewind($fp);
+
+            $raw = stream_get_contents($fp);
+
+            if ($raw === false) {
+                throw new RuntimeException('Unable to read storage file');
+            }
+
+            $current = null;
+
+            if ($raw !== '') {
+                $current = json_decode($raw, true);
+
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($current)) {
+                    throw new RuntimeException('Storage file contains invalid JSON');
+                }
+            }
+
+            $updated = $callback($current);
+
+            if (!is_array($updated)) {
+                throw new RuntimeException('Storage update callback must return an array');
+            }
+
+            if (!$this->rewrite($fp, $updated)) {
+                throw new RuntimeException('Unable to write storage file');
+            }
+
+            return $updated;
+        }
+        catch (Throwable $e) {
+            if ($e instanceof RuntimeException) {
+                throw $e;
+            }
+
+            throw new RuntimeException('Storage update failed', 0, $e);
+        }
+        finally {
+            if (is_resource($fp)) {
+                @flock($fp, LOCK_UN);
                 @fclose($fp);
             }
         }
@@ -139,11 +215,11 @@ final class FileStorage
             return;
         }
 
-        $this->lastCleanupAt = time();
         $cutoff = time() - ($interval * max(1, $this->ttlMultiplier));
         $processed = 0;
 
         $handle = @opendir($this->storageDir);
+
         if ($handle === false) {
             return;
         }
@@ -159,22 +235,27 @@ final class FileStorage
                 }
 
                 $file = $this->storageDir . DIRECTORY_SEPARATOR . $entry;
+
                 if (!is_file($file)) {
                     continue;
                 }
 
                 $raw = @file_get_contents($file);
+
                 if ($raw !== false && $raw !== '') {
                     $data = json_decode($raw, true);
+
                     if (json_last_error() === JSON_ERROR_NONE && isset($data['ls']) && (int)$data['ls'] < $cutoff) {
                         @unlink($file);
                     }
                 } else {
                     @unlink($file);
                 }
+
                 $processed++;
             }
-        } finally {
+        }
+        finally {
             closedir($handle);
         }
     }
@@ -190,7 +271,6 @@ final class FileStorage
     {
         $hashed = hash('sha256', $key);
 
-        // Strict hexadecimal format check guarantees no directory traversal characters
         if (!preg_match('/\A[a-f0-9]{64}\z/', $hashed)) {
             throw new RuntimeException('Invalid key hash generated');
         }
@@ -208,25 +288,19 @@ final class FileStorage
     private function ensureDirectoryExists(): void
     {
         $realPath = realpath($this->storageDir);
+
         if ($realPath === false) {
-            if (!is_dir($this->storageDir)) {
-                if (!mkdir($this->storageDir, 0750, true) && !is_dir($this->storageDir)) {
-                    throw new RuntimeException('Storage directory cannot be created: ' . $this->storageDir);
-                }
-                $realPath = realpath($this->storageDir);
-                if ($realPath === false) {
-                    throw new RuntimeException('Storage directory created but cannot be resolved: ' . $this->storageDir);
-                }
-            } else {
-                throw new RuntimeException('Storage directory exists but cannot be resolved: ' . $this->storageDir);
+            if (!is_dir($this->storageDir) && !mkdir($this->storageDir, 0750, true) && !is_dir($this->storageDir)) {
+                throw new RuntimeException('Storage directory cannot be created: ' . $this->storageDir);
+            }
+
+            $realPath = realpath($this->storageDir);
+            if ($realPath === false) {
+                throw new RuntimeException('Storage directory cannot be resolved: ' . $this->storageDir);
             }
         }
 
-        if (!is_dir($realPath)) {
-            throw new RuntimeException('Storage path is not a directory: ' . $this->storageDir);
-        }
-
-        if (!is_writable($realPath)) {
+        if (!is_dir($realPath) || !is_writable($realPath)) {
             throw new RuntimeException('Storage directory is not writable: ' . $this->storageDir);
         }
 
@@ -239,20 +313,43 @@ final class FileStorage
      * @param resource $fp      The file pointer
      * @param array    $payload The data to write
      *
-     * @return void
+     * @return bool
      */
-    private function rewrite($fp, array $payload): void
+    private function rewrite($fp, array $payload): bool
     {
-        rewind($fp);
-        ftruncate($fp, 0);
-        fwrite($fp, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        fflush($fp);
+        try {
+            $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
+        catch (Throwable $e) {
+            throw new RuntimeException('Unable to encode storage data', 0, $e);
+        }
+
+        if (!rewind($fp) || !ftruncate($fp, 0)) {
+            return false;
+        }
+
+        $length = strlen($json);
+        $written = 0;
+
+        while ($written < $length) {
+            $result = fwrite($fp, substr($json, $written));
+
+            if ($result === false || $result === 0) {
+                return false;
+            }
+
+            $written += $result;
+        }
+
+        return fflush($fp);
     }
 
     /**
      * Check if cleanup should run.
      *
      * @return bool True if cleanup should run, false otherwise
+     *
+     * @throws RandomException
      */
     private function shouldRunCleanup(): bool
     {
@@ -261,11 +358,13 @@ final class FileStorage
         }
 
         $now = time();
+
         if ($this->lastCleanupAt > 0 && ($now - $this->lastCleanupAt) < $this->cleanupCooldown) {
             return false;
         }
 
         $this->lastCleanupAt = $now;
+
         return true;
     }
 }
