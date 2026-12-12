@@ -89,7 +89,7 @@ return [
      */
     'actions'                 => [
         // Block action (blocks the request)
-        'block' => [
+        'block'     => [
             'class'     => BlockAction::class,
             'status'    => 403,
             'message'   => 'Blocked by WAFU',
@@ -106,7 +106,7 @@ return [
         ],
 
         // Log action (logs the request)
-        'log' => [
+        'log'       => [
             'class'   => LogAction::class,
             'channel' => 'security',
             'level'   => 'warning',
@@ -307,11 +307,11 @@ return [
             ],
 
             // Action to take when the URI is denied.
-            'on_deny' => 'block', // block the request
+            'on_deny'      => 'block', // block the request
 
             // Reason to display when the URI is denied.
-            'reason'  => 'URI is not allowed', // default reason
-            
+            'reason'       => 'URI is not allowed', // default reason
+
         ],
 
         /*
@@ -465,10 +465,22 @@ return [
 
         // Ruleset signature verification (optional, requires ext-sodium)
         'signature'          => [
-            'enabled'           => false,
-            'public_key_base64' => '',
-            'field'             => 'signature',
-            'algo'              => 'ed25519',
+            'enabled'    => true,
+            'algo'       => 'rsa-sha256',
+            'field'      => 'signature',
+            'public_key' => <<<'KEY'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAYEAr2wEWZG57Gj546TDesjb
+zVhyhAilmhSHwdr8c8epFZDpBRvzUoF6zEINGP9cbuDM6r3Q7FL7glfeRNPfEDEY
+7WcgZfqcnlmyRxLmWGVQZv7iqQqdNbPMQEc0Sf0HfitKsprFsX8CAPPsk8dNZUFa
+iLp5T6K8qdQgbx2WeAw8yXKkXo8OHVOVbT+okTZkjl5nmbO0DdwpcHNpHUfWVoDZ
+9PsPTSX42fQY68V0iwHnGfaVTj6Rv3GSMGahodo8T7QAXqLc94kVMyFZWkxdLz0W
+FwcyvnwEepUZXVjagCUJ2KVzZ8sbLDjfoagOhQTHN0l3cwjCCR5nSdzdDYyHpzdv
+INE+PB01EWvyxwL7530LVU9KhseAa+KIveMXD1GnS/Y8w3IX01msvjJ1Vp8gSMv7
+x2dqYcX8VSP2CD2fxGt1gfLfEM3fNnlYUCl5X/5fFmHAik0CNyDqhb+tJSpHFyRr
+w5TRxA8cplflj0JTzcnN+Tu7wyjjL2LYTTnsyMFWZC5VAgMBAAE=
+-----END PUBLIC KEY-----
+KEY,
         ],
 
         // remote_wins: remote over local

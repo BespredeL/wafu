@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\RemoteRules;
 
+use JsonException;
 use RuntimeException;
+use Throwable;
 
 final class RulesManager
 {
@@ -22,203 +24,364 @@ final class RulesManager
     }
 
     /**
-     * Returns the remote config (array) or null if the remote is disabled/not accessible.
-     *
-     * @throws \SodiumException
+     * Fetch and verify remote ruleset.
      */
     public function fetchConfig(): ?array
     {
-        if (!($this->settings['enabled'] ?? false)) {
+        if (($this->settings['enabled'] ?? false) !== true) {
             return null;
         }
 
-        $endpoint = (string)($this->settings['endpoint'] ?? '');
-        if ($endpoint === '') {
-            return null;
-        }
+        $publicKey = $this->getPublicKey();
+
+        $cached = $this->cache->read();
+        $verifiedCache = $this->verifyCachedRuleset($cached, $publicKey);
 
         $now = time();
 
-        // 1) reading the cache
-        $cached = $this->cache->read();
-        $etag = is_array($cached) ? (string)($cached['_etag'] ?? '') : '';
-        $fetchedAt = is_array($cached) ? (int)($cached['_fetched_at'] ?? 0) : 0;
-        $ttl = is_array($cached) ? (int)($cached['_ttl'] ?? 0) : 0;
+        $fetchedAt = (int)($cached['_fetched_at'] ?? 0);
+        $ttl = (int)($cached['_ttl'] ?? 0);
 
-        $maxTtl = (int)($this->settings['max_ttl'] ?? 0);
-        if ($maxTtl > 0 && $ttl > $maxTtl) {
-            $ttl = $maxTtl;
+        $maxTtl = max(0, (int)($this->settings['max_ttl'] ?? 0));
+
+        if ($maxTtl > 0) {
+            $ttl = min($ttl, $maxTtl);
         }
 
-        if (is_array($cached) && $this->cache->isFresh($now, $fetchedAt, $ttl)) {
-            $config = $cached['ruleset']['config'] ?? null;
-            return is_array($config) ? $config : null;
+        if ($verifiedCache !== null && $fetchedAt > 0 && $fetchedAt <= $now && $this->isFresh($now, $fetchedAt, $ttl)) {
+            return $verifiedCache['config'];
         }
 
-        // 2) server request (ETag)
+        $endpoint = (string)($this->settings['endpoint'] ?? '');
+
+        if ($endpoint === '') {
+            return $this->fallback($verifiedCache);
+        }
+
         $headers = (array)($this->settings['headers'] ?? []);
+        $etag = (string)($cached['_etag'] ?? '');
+
         if ($etag !== '') {
             $headers['If-None-Match'] = $etag;
         }
 
-        $resp = $this->httpClient->get($endpoint, $headers);
-        $status = (int)($resp['status'] ?? 0);
-
-        // 304 => using cache
-        if ($status === 304 && is_array($cached)) {
-            $config = $cached['ruleset']['config'] ?? null;
-            return is_array($config) ? $config : null;
+        try {
+            $response = $this->httpClient->get($endpoint, $headers);
+        }
+        catch (Throwable) {
+            return $this->fallback($verifiedCache);
         }
 
-        // failure => fallback
+        $status = (int)($response['status'] ?? 0);
+
+        // The server confirms that the cached representation is unchanged.
+        if ($status === 304 && $verifiedCache !== null) {
+            $this->refreshCacheMetadata($cached, $verifiedCache, $now, $maxTtl);
+
+            return $verifiedCache['config'];
+        }
+
         if ($status < 200 || $status >= 300) {
-            if (($this->settings['use_cache_on_error'] ?? true) && is_array($cached)) {
-                $config = $cached['ruleset']['config'] ?? null;
-                return is_array($config) ? $config : null;
-            }
-
-            return null;
+            return $this->fallback($verifiedCache);
         }
 
-        $body = (string)($resp['body'] ?? '');
+        $body = (string)($response['body'] ?? '');
 
-        $maxJsonSize = (int)($this->settings['max_json_size'] ?? 10485760); // 10MB default
+        $maxJsonSize = max(1, (int)($this->settings['max_json_size'] ?? 10485760));
         if (strlen($body) > $maxJsonSize) {
-            if (($this->settings['use_cache_on_error'] ?? true) && is_array($cached)) {
-                $config = $cached['ruleset']['config'] ?? null;
-                return is_array($config) ? $config : null;
-            }
-            return null;
+            return $this->fallback($verifiedCache);
         }
 
-        $ruleset = json_decode($body, true, 32); // Max depth 32
-        if (!is_array($ruleset)) {
-            if (($this->settings['use_cache_on_error'] ?? true) && is_array($cached)) {
-                $config = $cached['ruleset']['config'] ?? null;
-                return is_array($config) ? $config : null;
+        try {
+            $ruleset = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+
+            if (!$ruleset instanceof \stdClass) {
+                throw new RuntimeException('Ruleset must be a JSON object');
             }
 
-            return null;
+            $this->validateRuleset($ruleset);
+            $this->verifySignature($ruleset, $publicKey);
+
+            $config = $this->toArray($ruleset->config);
+
+            if (!is_array($config)) {
+                throw new RuntimeException('Ruleset config must be an object');
+            }
+
+            $ttl = $ruleset->ttl ?? 300;
+
+            if (!is_int($ttl) || $ttl < 0) {
+                throw new RuntimeException('Invalid ruleset TTL');
+            }
+
+            if ($maxTtl > 0) {
+                $ttl = min($ttl, $maxTtl);
+            }
+        }
+        catch (Throwable) {
+            return $this->fallback($verifiedCache);
         }
 
-        // 3) validation ruleset
-        $this->validateRuleset($ruleset);
+        $responseHeaders = (array)($response['headers'] ?? []);
 
-        // 4) signature (optional)
-        $this->verifySignatureIfEnabled($ruleset);
+        $newEtag = (string)($responseHeaders['etag'] ?? '');
 
-        // 5) calculating TTL
-        $ttl = (int)($ruleset['ttl'] ?? 300);
-        if ($ttl < 0) {
-            $ttl = 0;
+        // Cache only a successfully verified ruleset.
+        try {
+            $this->cache->write([
+                '_etag'         => $newEtag,
+                '_fetched_at'   => $now,
+                '_ttl'          => $ttl,
+                '_ruleset_json' => $body,
+            ]);
         }
-        if ($maxTtl > 0 && $ttl > $maxTtl) {
-            $ttl = $maxTtl;
+        catch (Throwable) {
+            // A cache write failure must not invalidate
+            // an already verified response.
         }
 
-        // 6) save the cache
-        $respHeaders = (array)($resp['headers'] ?? []);
-        $newEtag = (string)($respHeaders['etag'] ?? '');
-
-        $this->cache->write([
-            '_etag'       => $newEtag,
-            '_fetched_at' => $now,
-            '_ttl'        => $ttl,
-            'ruleset'     => $ruleset,
-        ]);
-
-        $config = $ruleset['config'] ?? null;
-
-        return is_array($config) ? $config : null;
+        return $config;
     }
 
     /**
-     * Validate ruleset.
-     *
-     * @param array $ruleset
-     *
-     * @return void
+     * Load and validate the configured RSA public key.
      */
-    private function validateRuleset(array $ruleset): void
+    private function getPublicKey(): \OpenSSLAsymmetricKey
     {
-        if (!isset($ruleset['config']) || !is_array($ruleset['config'])) {
-            throw new RuntimeException('Invalid ruleset: missing config');
+        $signature = (array)($this->settings['signature'] ?? []);
+
+        if (($signature['enabled'] ?? false) !== true) {
+            throw new RuntimeException('Remote rules require signature verification');
+        }
+
+        if (($signature['algo'] ?? 'rsa-sha256') !== 'rsa-sha256') {
+            throw new RuntimeException('Only RSA-SHA256 signatures are supported');
+        }
+
+        if (!function_exists('openssl_verify')) {
+            throw new RuntimeException('ext-openssl is required for remote rules');
+        }
+
+        $pem = trim((string)($signature['public_key'] ?? ''));
+
+        if ($pem === '') {
+            throw new RuntimeException('Remote rules public key is missing');
+        }
+
+        $key = openssl_pkey_get_public($pem);
+
+        if ($key === false) {
+            throw new RuntimeException('Invalid RSA public key');
+        }
+
+        $details = openssl_pkey_get_details($key);
+
+        if (!is_array($details) || ($details['type'] ?? null) !== OPENSSL_KEYTYPE_RSA || (int)($details['bits'] ?? 0) < 2048) {
+            throw new RuntimeException('RSA public key must be at least 2048 bits');
+        }
+
+        return $key;
+    }
+
+    /**
+     * Verify cached raw JSON.
+     */
+    private function verifyCachedRuleset(?array $cached, \OpenSSLAsymmetricKey $publicKey): ?array
+    {
+        if (!is_array($cached) || !isset($cached['_ruleset_json']) || !is_string($cached['_ruleset_json'])) {
+            return null;
+        }
+
+        $raw = $cached['_ruleset_json'];
+
+        $maxJsonSize = max(1, (int)($this->settings['max_json_size'] ?? 10485760));
+        if (strlen($raw) > $maxJsonSize) {
+            return null;
+        }
+
+        try {
+            $ruleset = json_decode($raw, false, 32, JSON_THROW_ON_ERROR);
+
+            if (!$ruleset instanceof \stdClass) {
+                return null;
+            }
+
+            $this->validateRuleset($ruleset);
+            $this->verifySignature($ruleset, $publicKey);
+
+            $config = $this->toArray($ruleset->config);
+
+            if (!is_array($config)) {
+                return null;
+            }
+
+            $ttl = $ruleset->ttl ?? 300;
+
+            if (!is_int($ttl) || $ttl < 0) {
+                return null;
+            }
+
+            return [
+                'config' => $config,
+                'ttl'    => $ttl,
+                'raw'    => $raw,
+            ];
+        }
+        catch (Throwable) {
+            return null;
         }
     }
 
     /**
-     * Verify signature if enabled.
-     *
-     * @param array $ruleset
-     *
-     * @return void
-     *
-     * @throws \SodiumException
+     * Validate the basic ruleset structure.
      */
-    private function verifySignatureIfEnabled(array $ruleset): void
+    private function validateRuleset(\stdClass $ruleset): void
     {
-        $sigCfg = (array)($this->settings['signature'] ?? []);
-        if (!($sigCfg['enabled'] ?? false)) {
-            return;
+        if (!isset($ruleset->version) || !is_string($ruleset->version) || $ruleset->version === '') {
+            throw new RuntimeException('Ruleset version is missing');
         }
 
-        $algo = (string)($sigCfg['algo'] ?? 'ed25519');
-        $field = (string)($sigCfg['field'] ?? 'signature');
-        $pubB64 = (string)($sigCfg['public_key_base64'] ?? '');
-
-        if ($algo !== 'ed25519') {
-            throw new RuntimeException('Signature algo not supported: ' . $algo);
+        if (!isset($ruleset->config) || !$ruleset->config instanceof \stdClass) {
+            throw new RuntimeException('Ruleset config must be an object');
         }
 
-        if ($pubB64 === '') {
-            throw new RuntimeException('Signature public key missing');
+        if (isset($ruleset->ttl) && (!is_int($ruleset->ttl) || $ruleset->ttl < 0)) {
+            throw new RuntimeException('Invalid ruleset TTL');
+        }
+    }
+
+    /**
+     * Verify RSA-SHA256 detached signature.
+     */
+    private function verifySignature(\stdClass $ruleset, \OpenSSLAsymmetricKey $publicKey): void
+    {
+        $signatureConfig = (array)($this->settings['signature'] ?? []);
+        $field = (string)($signatureConfig['field'] ?? 'signature');
+        $encodedSignature = $ruleset->{$field} ?? null;
+
+        if (!is_string($encodedSignature) || $encodedSignature === '') {
+            throw new RuntimeException('Ruleset signature is missing');
         }
 
-        if (!isset($ruleset[$field]) || !is_string($ruleset[$field]) || $ruleset[$field] === '') {
-            throw new RuntimeException('Ruleset signature missing');
+        $signature = base64_decode($encodedSignature, true);
+        if ($signature === false) {
+            throw new RuntimeException('Invalid Base64 signature');
         }
 
-        if (!function_exists('sodium_crypto_sign_verify_detached')) {
-            throw new RuntimeException('ext-sodium required for signature verification');
+        $payload = clone $ruleset;
+        unset($payload->{$field});
+
+        $this->sortObjectsRecursively($payload);
+
+        try {
+            $message = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
+        catch (JsonException $exception) {
+            throw new RuntimeException('Failed to serialize ruleset for signature verification', 0, $exception);
         }
 
-        $sig = base64_decode($ruleset[$field], true);
-        $pub = base64_decode($pubB64, true);
-
-        if ($sig === false || $pub === false) {
-            throw new RuntimeException('Invalid base64 in signature or public key');
-        }
-
-        // Important point: sign the ruleset without the signature field
-        $tmp = $ruleset;
-        unset($tmp[$field]);
-        self::ksortRecursive($tmp);
-
-        $payload = json_encode($tmp, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($payload === false) {
-            throw new RuntimeException('Failed to serialize ruleset for signature verification');
-        }
-
-        $ok = sodium_crypto_sign_verify_detached($sig, $payload, $pub);
-        if (!$ok) {
+        $result = openssl_verify($message, $signature, $publicKey, OPENSSL_ALGO_SHA256);
+        if ($result !== 1) {
             throw new RuntimeException('Ruleset signature verification failed');
         }
     }
 
     /**
-     * Recursively sort keys for canonical JSON serialization.
+     * Recursively sort JSON object properties.
      *
-     * @param array $array
-     *
-     * @return void
+     * JSON arrays retain their original order.
      */
-    private static function ksortRecursive(array &$array): void
+    private function sortObjectsRecursively(mixed $value): void
     {
-        ksort($array);
-        foreach ($array as &$value) {
-            if (is_array($value)) {
-                self::ksortRecursive($value);
+        if ($value instanceof \stdClass) {
+            $properties = get_object_vars($value);
+            ksort($properties);
+
+            foreach ($properties as $key => $child) {
+                $this->sortObjectsRecursively($child);
+            }
+
+            foreach (array_keys(get_object_vars($value)) as $key) {
+                unset($value->{$key});
+            }
+
+            foreach ($properties as $key => $child) {
+                $value->{$key} = $child;
+            }
+
+            return;
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $child) {
+                $this->sortObjectsRecursively($child);
             }
         }
+    }
+
+    /**
+     * Convert decoded JSON objects into PHP arrays.
+     */
+    private function toArray(mixed $value): mixed
+    {
+        if ($value instanceof \stdClass) {
+            $result = [];
+
+            foreach (get_object_vars($value) as $key => $item) {
+                $result[$key] = $this->toArray($item);
+            }
+
+            return $result;
+        }
+
+        if (is_array($value)) {
+            return array_map(fn(mixed $item): mixed => $this->toArray($item), $value);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Refresh metadata after a valid HTTP 304 response.
+     */
+    private function refreshCacheMetadata(array $cached, array $verifiedCache, int $now, int $maxTtl): void
+    {
+        $ttl = $verifiedCache['ttl'];
+
+        if ($maxTtl > 0) {
+            $ttl = min($ttl, $maxTtl);
+        }
+
+        try {
+            $this->cache->write([
+                '_etag'         => (string)($cached['_etag'] ?? ''),
+                '_fetched_at'   => $now,
+                '_ttl'          => $ttl,
+                '_ruleset_json' => $verifiedCache['raw'],
+            ]);
+        }
+        catch (Throwable) {
+            // The verified cached ruleset remains usable.
+        }
+    }
+
+    /**
+     * Check cache freshness.
+     */
+    private function isFresh(int $now, int $fetchedAt, int $ttl): bool
+    {
+        return $ttl > 0 && ($now - $fetchedAt) < $ttl;
+    }
+
+    /**
+     * Use verified cache only when configured to do so.
+     */
+    private function fallback(?array $verifiedCache): ?array
+    {
+        if (($this->settings['use_cache_on_error'] ?? true) !== true) {
+            return null;
+        }
+
+        return $verifiedCache['config'] ?? null;
     }
 }

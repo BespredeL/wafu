@@ -1,0 +1,49 @@
+name: Sign WAFU Ruleset
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - ruleset.json
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    name: Sign ruleset
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: openssl
+          coverage: none
+
+      - name: Sign ruleset
+        env:
+          WAFU_PRIVATE_KEY: ${{ secrets.WAFU_PRIVATE_KEY }}
+        run: |
+          php tools/sign-ruleset.php ruleset.json
+
+      - name: Commit signed ruleset
+        run: |
+          if git diff --quiet -- ruleset.json; then
+            echo "Ruleset is already up to date."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add ruleset.json
+          git commit -m "chore: sign WAFU ruleset"
+          git push
