@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Registry;
 
 use Bespredel\Wafu\Contracts\ModuleInterface;
+use ReflectionClass;
 use RuntimeException;
 
 /**
@@ -72,27 +73,38 @@ final class ModuleRegistry extends AbstractRegistry
             return $this->instances[$name];
         }
 
-        if (!isset($this->modulesConfig[$name])) {
+        if (!array_key_exists($name, $this->modulesConfig)) {
             throw new RuntimeException("Module '{$name}' is not defined in config");
         }
 
         $config = $this->modulesConfig[$name];
 
-        if (empty($config['class']) || !is_string($config['class'])) {
-            throw new RuntimeException("Module '{$name}' must define valid 'class'");
+        if (!is_array($config)) {
+            throw new RuntimeException("Module '{$name}' configuration must be an array");
         }
 
-        $class = $config['class'];
+        $class = $config['class'] ?? null;
+
+        if (!is_string($class) || trim($class) === '') {
+            throw new RuntimeException("Module '{$name}' must define a valid 'class'");
+        }
 
         if (!class_exists($class)) {
             throw new RuntimeException("Module class '{$class}' for '{$name}' does not exist");
         }
 
-        $instance = $this->instantiate($class, $config);
-
-        if (!$instance instanceof ModuleInterface) {
+        if (!is_subclass_of($class, ModuleInterface::class)) {
             throw new RuntimeException("Module '{$name}' class '{$class}' must implement ModuleInterface");
         }
+
+        $reflection = new ReflectionClass($class);
+        if (!$reflection->isInstantiable()) {
+            throw new RuntimeException(
+                "Module '{$name}' class '{$class}' is not instantiable"
+            );
+        }
+
+        $instance = $this->instantiate($class, $config);
 
         return $this->instances[$name] = $instance;
     }
@@ -120,13 +132,9 @@ final class ModuleRegistry extends AbstractRegistry
     {
         unset($config['class']);
 
-        // 1) actions
         $config = $this->hydrateActions($config);
-
-        // 2) patterns
         $config = $this->hydratePatterns($config);
 
-        // 3) use parent instantiation logic
         return parent::instantiate($class, $config);
     }
 
@@ -158,9 +166,11 @@ final class ModuleRegistry extends AbstractRegistry
         if (isset($config['actions']) && is_array($config['actions'])) {
             $resolved = [];
             foreach ($config['actions'] as $alias) {
-                if (is_string($alias)) {
-                    $resolved[] = $this->actionRegistry->get($alias);
+                if (!is_string($alias)) {
+                    throw new RuntimeException("Action aliases in '{$key}' configuration must be strings");
                 }
+
+                $resolved[] = $this->actionRegistry->get($alias);
             }
 
             $config['actions'] = $resolved;
@@ -194,22 +204,17 @@ final class ModuleRegistry extends AbstractRegistry
 
         foreach ($config['patterns'] as $item) {
             if (!is_string($item) || $item === '') {
-                continue;
+                throw new RuntimeException('Pattern references must be non-empty strings');
             }
 
-            // Looks like regex? (supports /.../ and #...#)
-            $first = $item[0] ?? '';
-            $looksLikeRegex = ($first === '/' || $first === '#');
-
-            if ($looksLikeRegex) {
+            $first = $item[0];
+            if ($first === '/' || $first === '#') {
                 $expanded[] = $item;
                 continue;
             }
 
-            // Otherwise it is the name of the set
-            $set = $this->patternRegistry->get($item);
-            foreach ($set as $rx) {
-                $expanded[] = $rx;
+            foreach ($this->patternRegistry->get($item) as $pattern) {
+                $expanded[] = $pattern;
             }
         }
 
@@ -217,5 +222,4 @@ final class ModuleRegistry extends AbstractRegistry
 
         return $config;
     }
-
 }

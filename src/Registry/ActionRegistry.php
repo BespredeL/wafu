@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Registry;
 
 use Bespredel\Wafu\Contracts\ActionInterface;
+use ReflectionClass;
 use RuntimeException;
 
 /**
@@ -36,11 +37,7 @@ final class ActionRegistry extends AbstractRegistry
     }
 
     /**
-     * Get Action by name from the config.
-     *
-     * @param string $name
-     *
-     * @return ActionInterface
+     * Get an action by name.
      *
      * @throws \ReflectionException
      */
@@ -50,29 +47,37 @@ final class ActionRegistry extends AbstractRegistry
             return $this->instances[$name];
         }
 
-        if (!isset($this->actionsConfig[$name])) {
+        if (!array_key_exists($name, $this->actionsConfig)) {
             throw new RuntimeException("Action '{$name}' is not defined in config");
         }
 
         $config = $this->actionsConfig[$name];
 
-        if (empty($config['class']) || !is_string($config['class'])) {
-            throw new RuntimeException("Action '{$name}' must define valid 'class'");
+        if (!is_array($config)) {
+            throw new RuntimeException("Action '{$name}' configuration must be an array");
         }
 
-        $class = $config['class'];
+        $class = $config['class'] ?? null;
+
+        if (!is_string($class) || trim($class) === '') {
+            throw new RuntimeException("Action '{$name}' must define a valid 'class'");
+        }
 
         if (!class_exists($class)) {
             throw new RuntimeException("Action class '{$class}' for '{$name}' does not exist");
         }
 
-        $instance = $this->instantiate($class, $config);
-
-        if (!$instance instanceof ActionInterface) {
+        if (!is_subclass_of($class, ActionInterface::class)) {
             throw new RuntimeException("Action '{$name}' class '{$class}' must implement ActionInterface");
         }
 
+        $reflection = new ReflectionClass($class);
+        if (!$reflection->isInstantiable()) {
+            throw new RuntimeException("Action '{$name}' class '{$class}' is not instantiable");
+        }
+
+        $instance = $this->instantiate($class, $config);
+
         return $this->instances[$name] = $instance;
     }
-
 }
