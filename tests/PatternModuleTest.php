@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Tests;
 
-use Bespredel\Wafu\Actions\BlockAction;
-use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\Kernel;
-use Bespredel\Wafu\Modules\RegexMatchModule;
 use PHPUnit\Framework\TestCase;
 
 final class PatternModuleTest extends TestCase
@@ -80,4 +77,43 @@ final class PatternModuleTest extends TestCase
 
         self::assertFalse($decision->isBlocked(), 'Legitimate cookie with ; and | should not be blocked as RCE');
     }
+
+
+    public function testAttackBeyondPreviousInspectionLimitIsDetected(): void
+    {
+        // Attack is placed beyond the previous 64 KB inspection limit,
+        // but not inside the previously inspected trailing 4 KB.
+        $payload = str_repeat('A', 70000)
+            . ' UNION SELECT 1,2,3 FROM users'
+            . str_repeat('B', 10000);
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => $payload]
+        );
+
+        self::assertTrue(
+            $decision->isBlocked(),
+            'Attack beyond the previous inspection limit must be detected'
+        );
+    }
+
+    public function testAttackAtEndOfVeryLongValueIsDetected(): void
+    {
+        $payload = str_repeat('A', 100000)
+            . ' UNION SELECT 1,2,3 FROM users';
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => $payload]
+        );
+
+        self::assertTrue(
+            $decision->isBlocked(),
+            'Attack at the end of a very long value must be detected'
+        );
+    }
+
 }

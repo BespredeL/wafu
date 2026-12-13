@@ -55,17 +55,20 @@ final class ContextTest extends TestCase
         self::assertCount(10000, $flattened);
     }
 
-    public function testFlattenedPayloadLimitsValueLength(): void
+    public function testFlattenedPayloadPreservesFullValue(): void
     {
+        $value = str_repeat('A', 10000);
+
         $context = new Context(
             ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
-            ['value' => str_repeat('A', 10000)]
+            ['value' => $value]
         );
 
         $flattened = $context->getFlattenedPayload();
 
         self::assertCount(1, $flattened);
-        self::assertSame(8192, strlen($flattened[0]));
+        self::assertSame($value, $flattened[0]);
+        self::assertSame(10000, strlen($flattened[0]));
     }
 
     public function testFlattenedPayloadDoesNotConvertObjectsToStrings(): void

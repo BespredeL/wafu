@@ -234,7 +234,6 @@ final class Context
 
         $maxDepth = 32;
         $maxItems = 10000;
-        $maxValueLength = 8192;
 
         $result = [];
         $processed = 0;
@@ -278,7 +277,7 @@ final class Context
                 $processed++;
 
                 if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
-                    $result[] = substr($key, 0, $maxValueLength);
+                    $result[] = $key;
                 }
 
                 if (is_array($value)) {
@@ -308,8 +307,7 @@ final class Context
                 }
 
                 if (is_scalar($value) || $value === null) {
-                    $string = $value === null ? '' : (string)$value;
-                    $result[] = substr($string, 0, $maxValueLength);
+                    $result[] = $value === null ? '' : (string)$value;
                 }
             }
 

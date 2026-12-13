@@ -67,7 +67,6 @@ abstract class AbstractPatternModule implements ModuleInterface
         }
 
         $values = $this->collectTargets($context, $this->targets);
-
         if ($values === []) {
             return null;
         }
@@ -79,37 +78,34 @@ abstract class AbstractPatternModule implements ModuleInterface
                     continue;
                 }
 
-                $chunks = $this->extractInspectionChunks($value);
-                foreach ($chunks as $chunk) {
-                    $result = @preg_match($pattern, $chunk);
+                $result = @preg_match($pattern, $value);
 
-                    // A PCRE execution error must not be treated as no match.
-                    if ($result === false) {
-                        $matchData = [
-                            'module'        => static::class,
-                            'pattern'       => $pattern,
-                            'pcre_error'    => preg_last_error(),
-                            'error_message' => preg_last_error_msg(),
-                            'targets'       => $this->targets,
-                        ];
+                // A PCRE execution error must not be treated as no match.
+                if ($result === false) {
+                    $matchData = [
+                        'module'        => static::class,
+                        'pattern'       => $pattern,
+                        'pcre_error'    => preg_last_error(),
+                        'error_message' => preg_last_error_msg(),
+                        'targets'       => $this->targets,
+                    ];
 
-                        $context->setAttribute(ContextKeys::MATCH, $matchData);
+                    $context->setAttribute(ContextKeys::MATCH, $matchData);
 
-                        return $this->createDecision($context, $this->onMatch, 'Regular expression inspection failed', $matchData);
-                    }
+                    return $this->createDecision($context, $this->onMatch, 'Regular expression inspection failed', $matchData);
+                }
 
-                    if ($result === 1) {
-                        $matchData = [
-                            'module'  => static::class,
-                            'pattern' => $pattern,
-                            'value'   => $this->truncate($chunk, 512),
-                            'targets' => $this->targets,
-                        ];
+                if ($result === 1) {
+                    $matchData = [
+                        'module'  => static::class,
+                        'pattern' => $pattern,
+                        'value'   => $this->truncate($value, 512),
+                        'targets' => $this->targets,
+                    ];
 
-                        $context->setAttribute(ContextKeys::MATCH, $matchData);
+                    $context->setAttribute(ContextKeys::MATCH, $matchData);
 
-                        return $this->createDecision($context, $this->onMatch, $this->reason, $matchData);
-                    }
+                    return $this->createDecision($context, $this->onMatch, $this->reason, $matchData);
                 }
             }
         }
@@ -136,37 +132,6 @@ abstract class AbstractPatternModule implements ModuleInterface
             . '(*LIMIT_MATCH=' . self::PCRE_LIMIT_MATCH . ')'
             . '(*LIMIT_DEPTH=' . self::PCRE_LIMIT_DEPTH . ')'
             . substr($pattern, 1);
-    }
-
-    /**
-     * Extract inspection chunks with overlapping windows to prevent ReDoS and truncation bypasses.
-     *
-     * @param string $value
-     *
-     * @return array
-     */
-    protected function extractInspectionChunks(string $value): array
-    {
-        $len = strlen($value);
-
-        if ($len <= 4096) {
-            return [$value];
-        }
-
-        $chunks = [];
-        $chunkSize = 4096;
-        $overlap = 512;
-        $maxScan = min($len, 65536);
-
-        for ($offset = 0; $offset < $maxScan; $offset += ($chunkSize - $overlap)) {
-            $chunks[] = substr($value, $offset, $chunkSize);
-        }
-
-        if ($len > $maxScan) {
-            $chunks[] = substr($value, -4096);
-        }
-
-        return $chunks;
     }
 
     /**

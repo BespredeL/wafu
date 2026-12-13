@@ -82,7 +82,6 @@ trait ModuleHelperTrait
     {
         $maxDepth = 32;
         $maxItems = 10000;
-        $maxValueLength = 8192;
 
         $result = [];
         $stack = [];
@@ -116,7 +115,7 @@ trait ModuleHelperTrait
             $processed++;
 
             if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
-                $result[] = $this->limitFlattenValue($key, $maxValueLength);
+                $result[] = $key;
             }
 
             if (is_array($value)) {
@@ -125,7 +124,6 @@ trait ModuleHelperTrait
                 }
 
                 $children = [];
-
                 foreach ($value as $childKey => $childValue) {
                     if ($scheduled + count($children) >= $maxItems) {
                         break;
@@ -147,32 +145,11 @@ trait ModuleHelperTrait
             }
 
             if (is_scalar($value) || $value === null) {
-                $result[] = $this->limitFlattenValue(
-                    $value === null ? '' : (string)$value,
-                    $maxValueLength
-                );
+                $result[] = $value === null ? '' : (string)$value;
             }
         }
 
         return $result;
-    }
-
-    /**
-     * Limit the size of an individual inspected value.
-     *
-     * @param string $value     Value to limit.
-     * @param int    $maxLength Maximum length of the value.
-     *
-     * @return string Value limited to maximum length.
-     */
-
-    private function limitFlattenValue(string $value, int $maxLength): string
-    {
-        if (strlen($value) <= $maxLength) {
-            return $value;
-        }
-
-        return substr($value, 0, $maxLength);
     }
 
     /**
@@ -190,8 +167,6 @@ trait ModuleHelperTrait
         }
 
         $values = [];
-        $maxValueLength = 8192;
-
         foreach ($targets as $target) {
             switch ($target) {
                 case 'query':
@@ -215,24 +190,21 @@ trait ModuleHelperTrait
                 case 'headers':
                     foreach (array_values($context->getHeaders()) as $value) {
                         if (is_scalar($value) || $value === null) {
-                            $values[] = $this->limitFlattenValue(
-                                $value === null ? '' : (string)$value,
-                                $maxValueLength
-                            );
+                            $values[] = $value === null ? '' : (string)$value;
                         }
                     }
                     break;
 
                 case 'uri':
-                    $values[] = $this->limitFlattenValue($context->getUri(), $maxValueLength);
+                    $values[] = $context->getUri();
                     break;
 
                 case 'method':
-                    $values[] = $this->limitFlattenValue($context->getMethod(), $maxValueLength);
+                    $values[] = $context->getMethod();
                     break;
 
                 case 'ip':
-                    $values[] = $this->limitFlattenValue($context->getIp(), $maxValueLength);
+                    $values[] = $context->getIp();
                     break;
             }
         }
