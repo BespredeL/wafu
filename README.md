@@ -44,7 +44,7 @@ customize security rules without modifying code.
 - ✅ **Report-only mode** - Test rules safely before enforcement
 - ✅ **PSR-3 logging** - Integrate with any PSR-3 compatible logger
 - ✅ **Framework safe** - No forced exit, works seamlessly with Laravel/Symfony
-- ✅ **Trusted proxies** - Proper handling of X-Forwarded-For headers
+- ✅ **Trusted proxies** - Client IP is taken from X-Forwarded-For only when the direct peer is a trusted proxy
 - ✅ **ETag support** - Efficient remote ruleset updates
 
 ---
@@ -211,10 +211,43 @@ If your application is behind a proxy/load balancer (Nginx, Cloudflare, etc.):
     '172.16.0.0/12',
     '192.168.0.0/16',
 ],
-'trust_forwarded_headers' => true, // Enable X-Forwarded-For trust
+'trust_forwarded_headers' => true, // Trust X-Forwarded-For from those proxies
 ```
 
-**⚠️ Security Note**: Only enable `trust_forwarded_headers` if you trust your proxy. Otherwise, leave it `false` to prevent XFF spoofing.
+The proxy must append the client address to `X-Forwarded-For`. WAFU ignores `CF-Connecting-IP` and `X-Real-IP`: a client can spoof them when the proxy does not overwrite them.
+
+**Security note**: enable `trust_forwarded_headers` only when `REMOTE_ADDR` is one of `trusted_proxies`. Otherwise leave it `false`.
+
+### Inspection limits
+
+These bounds stay in the local config. A remote ruleset cannot change them. Input over the limit is not truncated: the request is blocked.
+
+```php
+'inspection' => [
+    'max_bytes'        => 1048576, // one string
+    'max_items'        => 10000,   // keys and values in one array
+    'max_depth'        => 32,      // nesting, and JSON decode depth
+    'pcre_match_limit' => 100000,
+    'pcre_depth_limit' => 1000,
+],
+```
+
+Laravel and Symfony adapters also pass the JSON body, a non-form raw body, and upload filenames into inspection.
+
+### Attacker journal
+
+Nothing is written until a protection module matches. That client is then recorded for `track_seconds`, including later requests that pass the filters. Secrets are redacted. The default writer appends JSON lines to a file. Set `writer` to a class that implements `Bespredel\Wafu\Contracts\AuditWriter` to store the same record elsewhere. The class is constructed without arguments.
+
+```php
+'access_log' => [
+    'enabled'         => false,
+    'writer'          => null, // or \App\Wafu\DatabaseAuditWriter::class
+    'track_seconds'   => 3600,
+    'path'            => null,
+    'max_file_bytes'  => 10485760,
+    'max_value_bytes' => 2048,
+],
+```
 
 ### Pipeline (Execution Order)
 
@@ -505,12 +538,12 @@ WAFU can load rulesets from remote endpoints, enabling:
     'use_cache_on_error' => true, // Use cache if remote fails
     'max_ttl'            => 86400, // Max cache TTL (24 hours)
     
-    // Signature verification (optional, requires ext-sodium)
+    // Signature verification (optional, requires ext-openssl)
     'signature'          => [
-        'enabled'           => false,
-        'public_key_base64' => '',
-        'field'             => 'signature',
-        'algo'              => 'ed25519',
+        'enabled'    => true,
+        'algo'       => 'rsa-sha256',
+        'field'      => 'signature',
+        'public_key' => "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
     ],
     
     // Merge strategy
@@ -523,8 +556,8 @@ WAFU can load rulesets from remote endpoints, enabling:
 - **TTL-based caching**: Rulesets are cached locally with TTL support
 - **ETag support**: Efficient updates using HTTP ETags
 - **Safe fallback**: Falls back to local config on errors
-- **Signature verification**: Optional Ed25519 signature verification
-- **Merge strategies**: Choose how remote and local configs merge
+- **Signature verification**: Optional RSA-SHA256 signature verification
+- **Merge strategies**: Choose how remote and local configs merge. An empty remote list does not wipe the local pipeline or patterns. `inspection` and `access_log` always stay local.
 
 ### Ruleset Format
 
@@ -575,7 +608,7 @@ protected $middleware = [
 
 The middleware automatically:
 
-- Extracts request data
+- Extracts request data, including JSON bodies, raw bodies, and upload filenames
 - Runs WAFU checks
 - Returns appropriate responses
 - Integrates with Laravel's logging system
@@ -658,8 +691,8 @@ WAFU is one layer of security. Combine with:
 
 ### IP detection issues
 
-1. **Check trusted proxies**: Configure if behind a proxy
-2. **Verify headers**: Ensure X-Forwarded-For is trusted
+1. **Check trusted proxies**: Configure them when the app is behind a proxy, and enable `trust_forwarded_headers`
+2. **Verify the header**: the proxy must append the client to `X-Forwarded-For`. `CF-Connecting-IP` and `X-Real-IP` are ignored
 3. **Test IP extraction**: Log the detected IP to verify
 
 ---
