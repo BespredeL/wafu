@@ -152,4 +152,64 @@ final class PatternModuleTest extends TestCase
 
         self::assertFalse($decision->isBlocked(), 'Normal HTTP headers must not be blocked');
     }
+
+    public function testCommentHashInsideOrdinaryTextIsNotSqlInjection(): void
+    {
+        foreach (['C#', '#deal', 'use the #channel'] as $text) {
+            $decision = $this->kernel->handle(
+                ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/comment'],
+                [],
+                ['comment' => $text]
+            );
+
+            self::assertFalse($decision->isBlocked(), sprintf('"%s" must not be treated as SQL', $text));
+        }
+    }
+
+    public function testSqlCommentAndUnionBypassAreBlocked(): void
+    {
+        foreach (["admin' #", 'UNION/**/SELECT 1', '1 UNION SELECT password FROM users'] as $text) {
+            $decision = $this->kernel->handle(
+                ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/search'],
+                ['q' => $text]
+            );
+
+            self::assertTrue($decision->isBlocked(), sprintf('"%s" must be blocked', $text));
+        }
+    }
+
+    public function testEventHandlerXssIsBlocked(): void
+    {
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/comment'],
+            [],
+            ['html' => '<div onmouseover=alert(1)>']
+        );
+
+        self::assertTrue($decision->isBlocked());
+    }
+
+    public function testOrdinaryJavascriptIsNotRemoteCodeExecution(): void
+    {
+        foreach (['fetch("/api")', '$(document).ready(function () {})', '${user}'] as $text) {
+            $decision = $this->kernel->handle(
+                ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/comment'],
+                [],
+                ['code' => $text]
+            );
+
+            self::assertFalse($decision->isBlocked(), sprintf('"%s" must not be treated as RCE', $text));
+        }
+    }
+
+    public function testCommandSubstitutionIsBlocked(): void
+    {
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => '$(whoami)']
+        );
+
+        self::assertTrue($decision->isBlocked());
+    }
 }

@@ -128,8 +128,9 @@ return [
          */
         'sql_keywords'   => [
             '/\bUNION\s+(?:ALL\s+)?SELECT\b/i',
+            '/\bUNION\b(?:[\s\/]+|\/\*[\s\S]*?\*\/)+SELECT\b/i',
             '/\bSELECT\s+(?:(?:\*|\d+|[\w\.\`\"]+\s*\([^\)]*\)|[\w\.\`\"]+)\s*,\s*)*(?:\*|\d+|[\w\.\`\"]+\s*\([^\)]*\))\s+FROM\b/i',
-            '/\bSELECT\s+.*?\bFROM\s+[\w\.\`\"]+\s+(?:WHERE|JOIN|GROUP\s+BY|ORDER\s+BY|LIMIT|HAVING|--|#|\/\*)/i',
+            '/\bSELECT\s+.*?\bFROM\s+[\w\.\`\"]+\s+(?:WHERE|JOIN|GROUP\s+BY|ORDER\s+BY|LIMIT|HAVING|--[ \t]|\/\*)/i',
             '/\bINSERT\s+INTO\b/i',
             '/\bUPDATE\b[\s\S]+\bSET\b/i',
             '/\bDELETE\s+FROM\b/i',
@@ -137,7 +138,7 @@ return [
             '/\bSLEEP\s*\(/i',
             '/\bBENCHMARK\s*\(/i',
             '/\bINFORMATION_SCHEMA\b/i',
-            '/(--\s+|#|\/\*[\s\S]*?\*\/)/',
+            '/(?:--[ \t]|\/\*|(?:^|[^A-Za-z0-9])#(?:$|[^A-Za-z0-9]))/',
             '/\bOR\b\s+[\'"]?\w+[\'"]?\s*=\s*[\'"]?\w+[\'"]?/i',
         ],
 
@@ -146,9 +147,11 @@ return [
          */
         'xss_basic'      => [
             '/<\s*script\b/i',
-            '/javascript\s*:/i',
-            '/<\s*img\b[^>]*\bonerror\s*=/i',
-            '/<\s*(?:svg|body|iframe|object|embed|details)\b[^>]*\bon[a-z]+\s*=/i',
+            '/<\s*\/\s*script\b/i',
+            '/(?:javascript|vbscript)\s*:/i',
+            '/<\s*[a-z][^>]{0,2000}\bon[a-z]+\s*=/i',
+            '/\bsrcdoc\s*=/i',
+            '/data\s*:\s*text\/html/i',
             '/document\.cookie/i',
         ],
 
@@ -209,24 +212,13 @@ return [
          */
         'rce_signatures' => [
             // Command separators followed by command binaries or execution wrappers
-            '/(?:;|\|\||&&|\n)\s*(?:bash|sh|cmd|powershell|pwsh|curl|wget|nc|netcat|ncat|socat|cat|id|whoami|uname)\b/i',
-            '/`[^`]+`/',
-            '/\$\([^\)]+\)/',
-            '/\${[A-Za-z0-9_]+}/',
-            '/%60[^%]+%60/',
-            '/\b(?:bash|sh|cmd|powershell|pwsh)\b/i',
-
-            // Typical Download/Execute Utilities
-            '/\b(?:curl|wget|fetch|tftp)\b/i',
-            '/\b(?:nc|netcat|ncat|socat)\b/i',
-
-            // Inline Execution
-            '/\bpython\s*-c\b/i',
-            '/\bperl\s*-e\b/i',
-            '/\bphp\s*-r\b/i',
-
-            // /bin/sh -c
-            '/\/bin\/(?:ba)?sh\b.*\s-c\b/i',
+            '/(?:;|\|\||&&|\||\n)\s*(?:bash|sh|cmd|powershell|pwsh|curl|wget|nc|netcat|ncat|socat|cat|id|whoami|uname)\b/i',
+            '/`[^`\n]{1,200}`/',
+            '/\$\(\s*(?:bash|sh|curl|wget|nc|netcat|ncat|id|whoami|uname|cat|python|perl|php)\b/i',
+            '/%60[^%\s]{1,200}%60/',
+            '/\b(?:bash|sh|cmd|powershell|pwsh)\s+-[cC]\b/',
+            '/\b(?:python|perl|php|ruby)\s+-[cer]\b/i',
+            '/\/bin\/(?:ba)?sh\b/',
         ],
 
         /*
