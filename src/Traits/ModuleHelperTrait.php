@@ -71,88 +71,6 @@ trait ModuleHelperTrait
     }
 
     /**
-     * Flatten array recursively to string values (and optionally keys).
-     *
-     * @param array $data
-     * @param bool  $includeKeys Whether to include non-numeric array keys
-     *
-     * @return array
-     */
-    protected function flatten(array $data, bool $includeKeys = true): array
-    {
-        $maxDepth = 32;
-        $maxItems = 10000;
-
-        $result = [];
-        $stack = [];
-
-        $processed = 0;
-        $scheduled = 0;
-
-        $batch = [];
-
-        foreach ($data as $key => $value) {
-            if (count($batch) >= $maxItems) {
-                break;
-            }
-
-            $batch[] = [$value, $key, 1];
-        }
-
-        for ($i = count($batch) - 1; $i >= 0; $i--) {
-            $stack[] = $batch[$i];
-            $scheduled++;
-        }
-
-        while ($stack !== [] && $processed < $maxItems) {
-            $item = array_pop($stack);
-
-            if (!is_array($item) || count($item) !== 3) {
-                continue;
-            }
-
-            [$value, $key, $depth] = $item;
-            $processed++;
-
-            if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
-                $result[] = $key;
-            }
-
-            if (is_array($value)) {
-                if ($depth >= $maxDepth) {
-                    continue;
-                }
-
-                $children = [];
-                foreach ($value as $childKey => $childValue) {
-                    if ($scheduled + count($children) >= $maxItems) {
-                        break;
-                    }
-
-                    $children[] = [
-                        $childValue,
-                        $childKey,
-                        $depth + 1,
-                    ];
-                }
-
-                for ($i = count($children) - 1; $i >= 0; $i--) {
-                    $stack[] = $children[$i];
-                    $scheduled++;
-                }
-
-                continue;
-            }
-
-            if (is_scalar($value) || $value === null) {
-                $result[] = $value === null ? '' : (string)$value;
-            }
-        }
-
-        return $result;
-    }
-
-    /**
      * Collect target values from context based on target list.
      *
      * @param Context $context
@@ -170,19 +88,19 @@ trait ModuleHelperTrait
         foreach ($targets as $target) {
             switch ($target) {
                 case 'query':
-                    foreach ($this->flatten($context->getQuery(), true) as $value) {
+                    foreach ($context->flattenValues($context->getQuery(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
 
                 case 'body':
-                    foreach ($this->flatten($context->getBody(), true) as $value) {
+                    foreach ($context->flattenValues($context->getBody(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
 
                 case 'cookies':
-                    foreach ($this->flatten($context->getCookies(), true) as $value) {
+                    foreach ($context->flattenValues($context->getCookies(), true) as $value) {
                         $values[] = $value;
                     }
                     break;

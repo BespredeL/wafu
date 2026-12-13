@@ -67,6 +67,20 @@ abstract class AbstractPatternModule implements ModuleInterface
         }
 
         $values = $this->collectTargets($context, $this->targets);
+
+        $inspectionError = $context->getInspectionIncompleteReason();
+        if ($inspectionError !== null) {
+            $matchData = [
+                'module'           => static::class,
+                'inspection_error' => $inspectionError,
+                'targets'          => $this->targets,
+            ];
+
+            $context->setAttribute(ContextKeys::MATCH, $matchData);
+
+            return $this->createDecision($context, $this->onMatch, 'Request inspection incomplete', $matchData);
+        }
+
         if ($values === []) {
             return null;
         }

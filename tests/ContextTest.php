@@ -36,8 +36,7 @@ final class ContextTest extends TestCase
         self::assertSame(['1', '2', '3'], $context->getFlattenedPayload());
     }
 
-
-    public function testFlattenedPayloadRespectsMaximumItemCount(): void
+    public function testFlattenedPayloadMarksInspectionIncompleteWhenItemLimitExceeded(): void
     {
         $payload = [];
 
@@ -50,9 +49,13 @@ final class ContextTest extends TestCase
             $payload
         );
 
-        $flattened = $context->getFlattenedPayload();
+        $context->getFlattenedPayload();
 
-        self::assertCount(10000, $flattened);
+        self::assertNotNull($context->getInspectionIncompleteReason());
+        self::assertSame(
+            'Maximum number of inspected items exceeded',
+            $context->getInspectionIncompleteReason()
+        );
     }
 
     public function testFlattenedPayloadPreservesFullValue(): void
@@ -84,4 +87,39 @@ final class ContextTest extends TestCase
         self::assertSame(['value'], $context->getFlattenedPayload());
     }
 
+    public function testFlattenedPayloadMarksOversizedValueAsIncomplete(): void
+    {
+        $context = new Context(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
+            ['payload' => str_repeat('A', 1048577)]
+        );
+
+        $context->getFlattenedPayload();
+
+        self::assertSame(
+            'Maximum input value size exceeded',
+            $context->getInspectionIncompleteReason()
+        );
+    }
+
+    public function testFlattenedPayloadMarksExcessiveNestingAsIncomplete(): void
+    {
+        $payload = 'value';
+
+        for ($i = 0; $i < 33; $i++) {
+            $payload = ['nested' => $payload];
+        }
+
+        $context = new Context(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
+            ['payload' => $payload]
+        );
+
+        $context->getFlattenedPayload();
+
+        self::assertSame(
+            'Maximum input nesting depth exceeded',
+            $context->getInspectionIncompleteReason()
+        );
+    }
 }

@@ -77,6 +77,13 @@ final class Context
     private ?array $cachedPayload = null;
 
     /**
+     * Inspection failure reason.
+     *
+     * @var string|null
+     */
+    private ?string $inspectionIncompleteReason = null;
+
+    /**
      * Constructor.
      *
      * @param array $server                $_SERVER or adapted array
@@ -232,92 +239,98 @@ final class Context
             return $this->cachedFlattenedPayload;
         }
 
-        $maxDepth = 32;
-        $maxItems = 10000;
-
         $result = [];
-        $processed = 0;
-        $scheduled = 0;
-
-        $sources = [
-            $this->query,
-            $this->body,
-            $this->cookies,
-        ];
-
-        foreach ($sources as $source) {
-            if ($scheduled >= $maxItems) {
-                break;
+        foreach ([$this->query, $this->body, $this->cookies] as $source) {
+            foreach ($this->flattenValues($source, $includeKeys) as $value) {
+                $result[] = $value;
             }
 
-            $stack = [];
-            $batch = [];
-
-            foreach ($source as $key => $value) {
-                if ($scheduled + count($batch) >= $maxItems) {
-                    break;
-                }
-
-                $batch[] = [$value, $key, 1];
-            }
-
-            for ($i = count($batch) - 1; $i >= 0; $i--) {
-                $stack[] = $batch[$i];
-                $scheduled++;
-            }
-
-            while ($stack !== [] && $processed < $maxItems) {
-                $item = array_pop($stack);
-
-                if (!is_array($item) || count($item) !== 3) {
-                    continue;
-                }
-
-                [$value, $key, $depth] = $item;
-                $processed++;
-
-                if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
-                    $result[] = $key;
-                }
-
-                if (is_array($value)) {
-                    if ($depth >= $maxDepth) {
-                        continue;
-                    }
-
-                    $children = [];
-                    foreach ($value as $childKey => $childValue) {
-                        if ($scheduled + count($children) >= $maxItems) {
-                            break;
-                        }
-
-                        $children[] = [
-                            $childValue,
-                            $childKey,
-                            $depth + 1,
-                        ];
-                    }
-
-                    for ($i = count($children) - 1; $i >= 0; $i--) {
-                        $stack[] = $children[$i];
-                        $scheduled++;
-                    }
-
-                    continue;
-                }
-
-                if (is_scalar($value) || $value === null) {
-                    $result[] = $value === null ? '' : (string)$value;
-                }
-            }
-
-            if ($processed >= $maxItems) {
+            if ($this->inspectionIncompleteReason !== null) {
                 break;
             }
         }
 
-        if (!$includeKeys) {
+        if (!$includeKeys && $this->inspectionIncompleteReason === null) {
             $this->cachedFlattenedPayload = $result;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Flatten input while enforcing inspection limits.
+     *
+     * @param array $data
+     * @param bool  $includeKeys
+     *
+     * @return array
+     */
+    public function flattenValues(array $data, bool $includeKeys = true): array
+    {
+        $maxDepth = 32;
+        $maxItems = 10000;
+        $maxValueBytes = 1048576;
+
+        $result = [];
+        $stack = [];
+        $processed = 0;
+
+        foreach ($data as $key => $value) {
+            $stack[] = [$value, $key, 1];
+        }
+
+        $stack = array_reverse($stack);
+        while ($stack !== []) {
+            if ($processed >= $maxItems) {
+                $this->markInspectionIncomplete(
+                    'Maximum number of inspected items exceeded'
+                );
+                break;
+            }
+
+            [$value, $key, $depth] = array_pop($stack);
+            $processed++;
+            if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
+                if (strlen($key) > $maxValueBytes) {
+                    $this->markInspectionIncomplete('Maximum input value size exceeded');
+                    break;
+                }
+
+                $result[] = $key;
+            }
+
+            if (is_array($value)) {
+                if ($value !== [] && $depth >= $maxDepth) {
+                    $this->markInspectionIncomplete('Maximum input nesting depth exceeded');
+                    break;
+                }
+
+                $children = [];
+                foreach ($value as $childKey => $childValue) {
+                    $children[] = [$childValue, $childKey, $depth + 1];
+
+                    if (count($stack) + count($children) + $processed > $maxItems) {
+                        $this->markInspectionIncomplete('Maximum number of inspected items exceeded');
+                        break 2;
+                    }
+                }
+
+                for ($i = count($children) - 1; $i >= 0; $i--) {
+                    $stack[] = $children[$i];
+                }
+
+                continue;
+            }
+
+            if (is_scalar($value) || $value === null) {
+                $stringValue = $value === null ? '' : (string)$value;
+                if (strlen($stringValue) > $maxValueBytes) {
+                    $this->markInspectionIncomplete('Maximum input value size exceeded');
+                    break;
+                }
+
+                $result[] = $stringValue;
+            }
         }
 
         return $result;
@@ -347,6 +360,26 @@ final class Context
     public function getAttribute(string $key, mixed $default = null): mixed
     {
         return $this->attributes[$key] ?? $default;
+    }
+
+    /**
+     *
+     *
+     * @param string $reason
+     *
+     * @return void
+     */
+    public function markInspectionIncomplete(string $reason): void
+    {
+        $this->inspectionIncompleteReason ??= $reason;
+    }
+
+    /**
+     * @return string|null
+     */
+    public function getInspectionIncompleteReason(): ?string
+    {
+        return $this->inspectionIncompleteReason;
     }
 
     /**
