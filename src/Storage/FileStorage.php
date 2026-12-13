@@ -44,6 +44,36 @@ final class FileStorage
     }
 
     /**
+     * Direct child of the system temp directory, named per application.
+     *
+     * The directory is not nested under a shared predictable parent, so another
+     * local user cannot plant that parent and inherit files created inside it.
+     *
+     * @param string $name Short storage name, for example "wafu-rl".
+     *
+     * @return string
+     */
+    public static function privateTempDir(string $name): string
+    {
+        if (preg_match('/\A[a-z0-9][a-z0-9-]{0,32}\z/', $name) !== 1) {
+            throw new RuntimeException('Invalid storage directory name');
+        }
+
+        $documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? getcwd();
+        $appRoot = realpath($documentRoot ?: '') ?: getcwd();
+
+        if (!is_string($appRoot) || $appRoot === '') {
+            throw new RuntimeException('Unable to determine application directory');
+        }
+
+        return rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR
+            . $name
+            . '-'
+            . hash('sha256', $appRoot);
+    }
+
+    /**
      * Read data from storage file.
      *
      * @param string $key The key to read
@@ -310,29 +340,122 @@ final class FileStorage
      */
     private function ensureDirectoryExists(): void
     {
-        if (is_link($this->storageDir)) {
-            throw new RuntimeException('Storage directory must not be a symbolic link');
+        $this->assertNoSymlinkAncestors($this->storageDir);
+
+        if (!is_dir($this->storageDir)) {
+            $existing = $this->storageDir;
+            while (!is_dir($existing) && $existing !== dirname($existing)) {
+                $existing = dirname($existing);
+            }
+
+            if (!$this->isSafeParent($existing)) {
+                throw new RuntimeException('Storage parent directory is not private: ' . $existing);
+            }
+
+            if (!@mkdir($this->storageDir, 0700, true) && !is_dir($this->storageDir)) {
+                throw new RuntimeException('Storage directory cannot be created: ' . $this->storageDir);
+            }
         }
 
         $realPath = realpath($this->storageDir);
 
-        if ($realPath === false) {
-            if (!mkdir($this->storageDir, 0700, true) && !is_dir($this->storageDir)) {
-                throw new RuntimeException('Storage directory cannot be created: ' . $this->storageDir);
-            }
-
-            $realPath = realpath($this->storageDir);
-        }
-
-        if ($realPath === false || !is_dir($realPath) || !is_writable($realPath)) {
-            throw new RuntimeException('Storage directory is not writable: ' . $this->storageDir);
-        }
-
-        if (is_link($realPath)) {
+        if ($realPath === false || !is_dir($realPath) || is_link($realPath)) {
             throw new RuntimeException('Storage directory must not be a symbolic link');
         }
 
+        if (!$this->isOwnedByCurrentUser($realPath)) {
+            throw new RuntimeException('Storage directory is not owned by the current user');
+        }
+
+        @chmod($realPath, 0700);
+
+        if (PHP_OS_FAMILY !== 'Windows') {
+            clearstatcache(true, $realPath);
+            $perms = fileperms($realPath);
+            if ($perms === false || ($perms & 0077) !== 0) {
+                throw new RuntimeException('Storage directory is group- or world-accessible');
+            }
+        }
+
+        if (!is_writable($realPath)) {
+            throw new RuntimeException('Storage directory is not writable: ' . $this->storageDir);
+        }
+
         $this->storageDir = $realPath;
+    }
+
+    /**
+     * A parent may be the system temp directory or a private directory we own.
+     *
+     * @param string $parent
+     *
+     * @return bool
+     */
+    private function isSafeParent(string $parent): bool
+    {
+        if (is_link($parent) || !is_dir($parent)) {
+            return false;
+        }
+
+        $realParent = realpath($parent);
+        if ($realParent === false || is_link($realParent)) {
+            return false;
+        }
+
+        $temp = realpath(sys_get_temp_dir());
+        if ($temp !== false && $realParent === $temp) {
+            return true;
+        }
+
+        if (!$this->isOwnedByCurrentUser($realParent)) {
+            return false;
+        }
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            return true;
+        }
+
+        $perms = fileperms($realParent);
+
+        return $perms !== false && ($perms & 0022) === 0;
+    }
+
+    /**
+     * @param string $path
+     *
+     * @return bool
+     */
+    private function isOwnedByCurrentUser(string $path): bool
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return true;
+        }
+
+        $owner = @fileowner($path);
+        if ($owner === false) {
+            return false;
+        }
+
+        $uid = function_exists('posix_geteuid') ? posix_geteuid() : getmyuid();
+
+        return $owner === $uid;
+    }
+
+    /**
+     * @param string $path
+     *
+     * @return void
+     */
+    private function assertNoSymlinkAncestors(string $path): void
+    {
+        $cursor = $path;
+        while ($cursor !== dirname($cursor)) {
+            if (is_link($cursor)) {
+                throw new RuntimeException('Storage path must not contain a symbolic link');
+            }
+
+            $cursor = dirname($cursor);
+        }
     }
 
     /**
@@ -376,6 +499,7 @@ final class FileStorage
      * Check if cleanup should run.
      *
      * @return bool True if cleanup should run, false otherwise
+     * @throws \Random\RandomException
      */
     private function shouldRunCleanup(): bool
     {
