@@ -8,10 +8,13 @@ use Bespredel\Wafu\Contracts\ActionInterface;
 use Bespredel\Wafu\Contracts\ReportSafeActionInterface;
 use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
+use Bespredel\Wafu\Support\RequestRedactor;
 use Psr\Log\LoggerInterface;
 
 final class LogAction implements ActionInterface, ReportSafeActionInterface
 {
+    private RequestRedactor $redactor;
+
     /**
      * @param string $channel
      * @param string $level
@@ -21,6 +24,7 @@ final class LogAction implements ActionInterface, ReportSafeActionInterface
         private string $level = 'warning'
     )
     {
+        $this->redactor = new RequestRedactor();
     }
 
     /**
@@ -45,10 +49,10 @@ final class LogAction implements ActionInterface, ReportSafeActionInterface
             'ip'      => $context->getIp(),
             'method'  => $context->getMethod(),
             'uri'     => $context->getUri(),
-            'headers' => $context->getHeaders(),
-            'query'   => $context->getQuery(),
-            'body'    => $context->getBody(),
-            'match'   => $context->getAttribute(ContextKeys::MATCH),
+            'headers' => $this->redactor->headers($context->getHeaders()),
+            'query'   => $this->redactor->value($context->getQuery()),
+            'body'    => $this->redactor->value($context->getBody()),
+            'match'   => $this->redactor->value($context->getAttribute(ContextKeys::MATCH)),
         ];
 
         $logger = $context->getAttribute(ContextKeys::LOGGER);
