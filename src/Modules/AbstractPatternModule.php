@@ -16,16 +16,6 @@ abstract class AbstractPatternModule implements ModuleInterface
     use ModuleHelperTrait;
 
     /**
-     * Maximum PCRE match operations.
-     */
-    private const PCRE_LIMIT_MATCH = 100000;
-
-    /**
-     * Maximum PCRE recursion depth.
-     */
-    private const PCRE_LIMIT_DEPTH = 1000;
-
-    /**
      * Compiled patterns.
      *
      * @var array
@@ -125,27 +115,6 @@ abstract class AbstractPatternModule implements ModuleInterface
         }
 
         return null;
-    }
-
-    /**
-     * Add execution limits to a PCRE pattern.
-     *
-     * PCRE limit verbs are placed immediately after the opening delimiter.
-     * They cannot increase limits configured by the PHP runtime.
-     *
-     * @param string $pattern Pattern to apply limits to.
-     *
-     * @return string Pattern with limits applied.
-     */
-
-    private function applyPcreLimits(string $pattern): string
-    {
-        $delimiter = $pattern[0];
-
-        return $delimiter
-            . '(*LIMIT_MATCH=' . self::PCRE_LIMIT_MATCH . ')'
-            . '(*LIMIT_DEPTH=' . self::PCRE_LIMIT_DEPTH . ')'
-            . substr($pattern, 1);
     }
 
     /**

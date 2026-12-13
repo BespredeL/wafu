@@ -50,9 +50,8 @@ final class UriAllowDenyModule implements ModuleInterface
         private string           $reason = 'URI is not allowed'
     )
     {
-        $this->validatedAllowRegex = $this->validatePatterns($allowRegex);
-
-        $this->validatedDenyRegex = $this->validatePatterns($denyRegex);
+        $this->validatedAllowRegex = $this->limitPatterns($this->validatePatterns($allowRegex));
+        $this->validatedDenyRegex = $this->limitPatterns($this->validatePatterns($denyRegex));
     }
 
     /**
@@ -69,8 +68,19 @@ final class UriAllowDenyModule implements ModuleInterface
         }
 
         $uri = $context->getUri() ?: '/';
+
+        // Size is checked before allow-prefix, decoding, and regex.
+        // A huge URI must not skip the check via allow_prefix "/" or reach PCRE.
+        $context->inspectString($uri);
+        if ($context->getInspectionIncompleteReason() !== null) {
+            return $this->deny($context, '[oversized uri]', 'inspection', 'incomplete');
+        }
+
         $decodedUri = rawurldecode($uri);
-        $normalizedUri = preg_replace('#/{2,}#', '/', $decodedUri) ?? $decodedUri;
+        $normalizedUri = preg_replace('#/{2,}#', '/', $decodedUri);
+        if (!is_string($normalizedUri)) {
+            return $this->deny($context, $uri, 'inspection', 'normalize-failed');
+        }
         $variants = array_unique([$uri, $decodedUri, $normalizedUri]);
 
         // deny prefix
@@ -88,7 +98,8 @@ final class UriAllowDenyModule implements ModuleInterface
         // deny regex
         foreach ($this->validatedDenyRegex as $rx) {
             foreach ($variants as $v) {
-                if (preg_match($rx, $v) === 1) {
+                $result = @preg_match($rx, $v);
+                if ($result === false || $result === 1) {
                     return $this->deny($context, $uri, 'denyRegex', $rx);
                 }
             }
@@ -103,7 +114,11 @@ final class UriAllowDenyModule implements ModuleInterface
             }
 
             foreach ($this->validatedAllowRegex as $rx) {
-                if (preg_match($rx, $uri) === 1) {
+                $result = @preg_match($rx, $uri);
+                if ($result === false) {
+                    return $this->deny($context, $uri, 'allowRegex', $rx);
+                }
+                if ($result === 1) {
                     return null;
                 }
             }
@@ -137,4 +152,20 @@ final class UriAllowDenyModule implements ModuleInterface
         return Decision::block($this->onDeny, $this->reason);
     }
 
+    /**
+     * Apply PCRE execution limits to validated patterns.
+     *
+     * @param string[] $patterns
+     *
+     * @return string[]
+     */
+    private function limitPatterns(array $patterns): array
+    {
+        $limited = [];
+        foreach ($patterns as $pattern) {
+            $limited[] = $this->applyPcreLimits($pattern);
+        }
+
+        return $limited;
+    }
 }

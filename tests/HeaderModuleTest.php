@@ -80,4 +80,27 @@ final class HeaderModuleTest extends TestCase
         self::assertTrue($decision->isBlocked());
         self::assertSame('Suspicious header detected', $decision->getReason());
     }
+
+    public function testPcreFailureIsFailClosed(): void
+    {
+        $context = new Context(
+            ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/'],
+            [],
+            [],
+            [],
+            ['User-Agent' => str_repeat('a', 32) . 'X']
+        );
+
+        $module = new HeaderModule(
+            ['User-Agent'],
+            ['/(a+)+$/'],
+            new BlockAction()
+        );
+
+        $decision = $module->handle($context);
+
+        self::assertNotNull($decision);
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('Regular expression inspection failed', $decision->getReason());
+    }
 }

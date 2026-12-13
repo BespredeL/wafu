@@ -146,4 +146,28 @@ trait ModuleHelperTrait
 
         return mb_substr($s, 0, $max) . '...';
     }
+
+    /**
+     * Add execution limits to a PCRE pattern.
+     *
+     * PCRE limit verbs are placed immediately after the opening delimiter.
+     * They cannot increase limits configured by the PHP runtime.
+     *
+     * @param string $pattern Pattern to apply limits to.
+     *
+     * @return string Pattern with limits applied.
+     */
+    protected function applyPcreLimits(string $pattern): string
+    {
+        if ($pattern === '') {
+            return $pattern;
+        }
+
+        $delimiter = $pattern[0];
+
+        return $delimiter
+            . '(*LIMIT_MATCH=100000)'
+            . '(*LIMIT_DEPTH=1000)'
+            . substr($pattern, 1);
+    }
 }

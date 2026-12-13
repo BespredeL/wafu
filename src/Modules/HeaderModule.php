@@ -38,7 +38,9 @@ final class HeaderModule implements ModuleInterface
         private string           $reason = 'Suspicious header detected'
     )
     {
-        $this->compiledPatterns = $this->validatePatterns($patterns);
+        foreach ($this->validatePatterns($patterns) as $pattern) {
+            $this->compiledPatterns[] = $this->applyPcreLimits($pattern);
+        }
     }
 
     /**
@@ -77,7 +79,24 @@ final class HeaderModule implements ModuleInterface
             }
 
             foreach ($this->compiledPatterns as $pattern) {
-                if (preg_match($pattern, $value) === 1) {
+                $result = @preg_match($pattern, $value);
+
+                // A PCRE execution error must not be treated as no match.
+                if ($result === false) {
+                    $matchData = [
+                        'module'        => self::class,
+                        'header'        => $headerName,
+                        'pattern'       => $pattern,
+                        'pcre_error'    => preg_last_error(),
+                        'error_message' => preg_last_error_msg(),
+                    ];
+
+                    $context->setAttribute(ContextKeys::MATCH, $matchData);
+
+                    return $this->createDecision($context, $this->onMatch, 'Regular expression inspection failed', $matchData);
+                }
+
+                if ($result === 1) {
                     $matchData = [
                         'module'  => self::class,
                         'header'  => $headerName,
