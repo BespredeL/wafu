@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Adapters\Laravel;
 
+use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
+use Bespredel\Wafu\Core\Decision;
 use Bespredel\Wafu\Core\Kernel;
 use Closure;
 use Illuminate\Http\Request;
@@ -73,8 +75,11 @@ final class WafuMiddleware
     public function handle(Request $request, Closure $next, string ...$modules): Response
     {
         $headers = [];
+
         foreach ($request->headers->all() as $name => $values) {
-            $headers[strtolower($name)] = is_array($values) ? implode(', ', $values) : (string)$values;
+            $headers[strtolower($name)] = is_array($values)
+                ? implode(', ', $values)
+                : (string)$values;
         }
 
         $only = $this->normalizeModules($modules);
@@ -93,34 +98,63 @@ final class WafuMiddleware
         $decision = $result['decision'];
 
         if ($decision->isBlocked()) {
-            $respSpec = $context->getAttribute(ContextKeys::RESPONSE, []);
-
-            $status = $decision->getStatus() > 0
-                ? $decision->getStatus()
-                : (int)($respSpec['status'] ?? 403);
-
-            $body = $decision->getBody()
-                ?? (is_string($respSpec['body'] ?? null) ? $respSpec['body'] : null)
-                ?? ($decision->getReason() ?: 'Blocked by WAFU');
-
-            $resp = response($body, $status);
-
-            $headersOut = array_replace((array)($respSpec['headers'] ?? []), $decision->getHeaders());
-            foreach ($headersOut as $k => $v) {
-                $resp->header((string)$k, (string)$v);
-            }
-
-            if (!$resp->headers->has('Content-Type')) {
-                $resp->header('Content-Type', 'text/plain; charset=utf-8');
-            }
-
-            return $resp;
+            return $this->createBlockedResponse($context, $decision);
         }
 
         $response = $next($request);
 
-        if ($response->getStatusCode() === 404) {
-            $this->kernel->handleResponse($context, 404, $only);
+        if ($response->getStatusCode() === Response::HTTP_NOT_FOUND) {
+            $responseDecision = $this->kernel->handleResponse($context, Response::HTTP_NOT_FOUND, $only);
+
+            if ($responseDecision->isBlocked()) {
+                return $this->createBlockedResponse($context, $responseDecision);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * Build an HTTP response from a WAFU decision.
+     *
+     * @param Context  $context  WAFU context.
+     * @param Decision $decision WAFU decision.
+     *
+     * @return Response
+     */
+    private function createBlockedResponse(Context $context, Decision $decision): Response
+    {
+        $respSpec = $context->getAttribute(ContextKeys::RESPONSE, []);
+
+        if (!is_array($respSpec)) {
+            $respSpec = [];
+        }
+
+        $status = $decision->getStatus() > 0
+            ? $decision->getStatus()
+            : (int)($respSpec['status'] ?? Response::HTTP_FORBIDDEN);
+
+        $body = $decision->getBody()
+            ?? (is_string($respSpec['body'] ?? null) ? $respSpec['body'] : null)
+            ?? ($decision->getReason() ?: 'Blocked by WAFU');
+
+        $response = response($body, $status);
+
+        $headers = array_replace(
+            (array)($respSpec['headers'] ?? []),
+            $decision->getHeaders()
+        );
+
+        foreach ($headers as $name => $value) {
+            if (!is_scalar($value)) {
+                continue;
+            }
+
+            $response->header((string)$name, (string)$value);
+        }
+
+        if (!$response->headers->has('Content-Type')) {
+            $response->header('Content-Type', 'text/plain; charset=utf-8');
         }
 
         return $response;

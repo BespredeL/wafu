@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Adapters\Symfony;
 
 use Bespredel\Wafu\Core\Context;
-use Bespredel\Wafu\Core\Kernel;
 use Bespredel\Wafu\Core\ContextKeys;
+use Bespredel\Wafu\Core\Decision;
+use Bespredel\Wafu\Core\Kernel;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -61,7 +62,9 @@ final class WafuSubscriber implements EventSubscriberInterface
 
         $headers = [];
         foreach ($request->headers->all() as $name => $values) {
-            $headers[strtolower($name)] = is_array($values) ? implode(', ', $values) : (string)$values;
+            $headers[strtolower($name)] = is_array($values)
+                ? implode(', ', $values)
+                : (string)$values;
         }
 
         $result = $this->wafKernel->handleWithContext(
@@ -79,22 +82,7 @@ final class WafuSubscriber implements EventSubscriberInterface
         $request->attributes->set('_wafu_context', $context);
 
         if ($decision->isBlocked()) {
-            $respSpec = $context->getAttribute(ContextKeys::RESPONSE, []);
-
-            $status = $decision->getStatus() > 0
-                ? $decision->getStatus()
-                : (int)($respSpec['status'] ?? Response::HTTP_FORBIDDEN);
-
-            $body = $decision->getBody()
-                ?? (is_string($respSpec['body'] ?? null) ? $respSpec['body'] : null)
-                ?? ($decision->getReason() ?: 'Blocked by WAFU');
-
-            $headersOut = array_replace((array)($respSpec['headers'] ?? []), $decision->getHeaders());
-            if (!isset($headersOut['Content-Type']) && !isset($headersOut['content-type'])) {
-                $headersOut['Content-Type'] = 'text/plain; charset=utf-8';
-            }
-
-            $event->setResponse(new Response($body, $status, $headersOut));
+            $event->setResponse($this->createBlockedResponse($context, $decision));
         }
     }
 
@@ -114,12 +102,66 @@ final class WafuSubscriber implements EventSubscriberInterface
         }
 
         $response = $event->getResponse();
-        if ($response->getStatusCode() === Response::HTTP_NOT_FOUND) {
-            $request = $event->getRequest();
-            $context = $request->attributes->get('_wafu_context');
-            if ($context instanceof Context) {
-                $this->wafKernel->handleResponse($context, 404);
+        if ($response->getStatusCode() !== Response::HTTP_NOT_FOUND) {
+            return;
+        }
+
+        $request = $event->getRequest();
+        $context = $request->attributes->get('_wafu_context');
+        if (!$context instanceof Context) {
+            return;
+        }
+
+        $decision = $this->wafKernel->handleResponse($context, Response::HTTP_NOT_FOUND);
+        if ($decision->isBlocked()) {
+            $event->setResponse($this->createBlockedResponse($context, $decision));
+        }
+    }
+
+    /**
+     * Build an HTTP response from a WAFU decision.
+     *
+     * @param Context  $context  WAFU context.
+     * @param Decision $decision WAFU decision.
+     *
+     * @return Response
+     */
+    private function createBlockedResponse(Context $context, Decision $decision): Response
+    {
+        $respSpec = $context->getAttribute(ContextKeys::RESPONSE, []);
+
+        if (!is_array($respSpec)) {
+            $respSpec = [];
+        }
+
+        $status = $decision->getStatus() > 0
+            ? $decision->getStatus()
+            : (int)($respSpec['status'] ?? Response::HTTP_FORBIDDEN);
+
+        $body = $decision->getBody()
+            ?? (is_string($respSpec['body'] ?? null) ? $respSpec['body'] : null)
+            ?? ($decision->getReason() ?: 'Blocked by WAFU');
+
+        $headers = array_replace(
+            (array)($respSpec['headers'] ?? []),
+            $decision->getHeaders()
+        );
+
+        $hasContentType = false;
+        foreach ($headers as $name => $value) {
+            if (!is_scalar($value)) {
+                continue;
+            }
+
+            if (strtolower((string)$name) === 'content-type') {
+                $hasContentType = true;
             }
         }
+
+        if (!$hasContentType) {
+            $headers['Content-Type'] = 'text/plain; charset=utf-8';
+        }
+
+        return new Response($body, $status, $headers);
     }
 }
