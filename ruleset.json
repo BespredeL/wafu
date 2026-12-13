@@ -240,5 +240,6 @@
                 "reason": "XSS detected"
             }
         }
-    }
+    },
+    "signature": "TIKosoRdptT+KbkG44XmKGwjYxtfVXltqucS3R1Y7rN/X03VAvMH3Dg4WsAjlVMwk1Qt/R0MIlAWwIecqPDkXYzVv5kHlA1ZhB6DJOHfV1BWC9PYP1G1Tq4gWtGazpV9tF5sVnHS3DqD6XJ0ZSQfkuqDpAPbKzZhMRP9o08czXLJW9XtM58RbqhTS6Rb4GXcWIT6Zkkqh00D1inj6HuQUAwxeVSZbRK60kAXdRDzhO4AImKmFSEXldDDr0XJXvh5JbE+c8tynGMzomUzOhzY5yT5y8sLX75soLOR0qib2iw52qIL1C24vYMfqxVzPdmt683p8rM4npTM8wIOl3Rqygad4wCE6MRLZFrE0U+pBn0G13vlHe7uySIlZdgvswMGK0l4EcwNPIljCG/JCAi1A4HsbRDT0BljZk55y7NNexTbgPwvyUXldnAprbzH1mhVRBXlZGIdtAenDG8KkllBAdPZ8QvC9ot34kclgF5HtEpKVipnzI6hsIgXFmKGyy4q"
 }
