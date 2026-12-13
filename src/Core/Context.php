@@ -222,48 +222,107 @@ final class Context
     /**
      * Get flattened payload.
      *
+     * @param bool $includeKeys
+     *
      * @return array
      */
-    public function getFlattenedPayload(): array
+    public function getFlattenedPayload(bool $includeKeys = false): array
     {
-        if ($this->cachedFlattenedPayload !== null) {
+        if (!$includeKeys && $this->cachedFlattenedPayload !== null) {
             return $this->cachedFlattenedPayload;
         }
 
-        $result = [];
-        $maxDepth = 50;
+        $maxDepth = 32;
         $maxItems = 10000;
+        $maxValueLength = 8192;
 
-        $iterator = static function ($data, $depth = 0) use (&$result, &$iterator, $maxDepth, $maxItems) {
-            if ($depth > $maxDepth) {
-                return;
+        $result = [];
+        $processed = 0;
+        $scheduled = 0;
+
+        $sources = [
+            $this->query,
+            $this->body,
+            $this->cookies,
+        ];
+
+        foreach ($sources as $source) {
+            if ($scheduled >= $maxItems) {
+                break;
             }
 
-            if (count($result) >= $maxItems) {
-                return;
-            }
+            $stack = [];
+            $batch = [];
 
-            if (!is_array($data)) {
-                $result[] = (string)$data;
-                return;
-            }
-
-            foreach ($data as $value) {
-                if (count($result) >= $maxItems) {
+            foreach ($source as $key => $value) {
+                if ($scheduled + count($batch) >= $maxItems) {
                     break;
                 }
 
+                $batch[] = [$value, $key, 1];
+            }
+
+            for ($i = count($batch) - 1; $i >= 0; $i--) {
+                $stack[] = $batch[$i];
+                $scheduled++;
+            }
+
+            while ($stack !== [] && $processed < $maxItems) {
+                $item = array_pop($stack);
+
+                if (!is_array($item) || count($item) !== 3) {
+                    continue;
+                }
+
+                [$value, $key, $depth] = $item;
+                $processed++;
+
+                if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
+                    $result[] = substr($key, 0, $maxValueLength);
+                }
+
                 if (is_array($value)) {
-                    $iterator($value, $depth + 1);
-                } else {
-                    $result[] = (string)$value;
+                    if ($depth >= $maxDepth) {
+                        continue;
+                    }
+
+                    $children = [];
+                    foreach ($value as $childKey => $childValue) {
+                        if ($scheduled + count($children) >= $maxItems) {
+                            break;
+                        }
+
+                        $children[] = [
+                            $childValue,
+                            $childKey,
+                            $depth + 1,
+                        ];
+                    }
+
+                    for ($i = count($children) - 1; $i >= 0; $i--) {
+                        $stack[] = $children[$i];
+                        $scheduled++;
+                    }
+
+                    continue;
+                }
+
+                if (is_scalar($value) || $value === null) {
+                    $string = $value === null ? '' : (string)$value;
+                    $result[] = substr($string, 0, $maxValueLength);
                 }
             }
-        };
 
-        $iterator($this->getPayload());
+            if ($processed >= $maxItems) {
+                break;
+            }
+        }
 
-        return $this->cachedFlattenedPayload = $result;
+        if (!$includeKeys) {
+            $this->cachedFlattenedPayload = $result;
+        }
+
+        return $result;
     }
 
     /**

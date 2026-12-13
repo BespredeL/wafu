@@ -90,28 +90,29 @@ trait ModuleHelperTrait
         $processed = 0;
         $scheduled = 0;
 
-        // Reverse insertion preserves the original iteration order.
-        foreach (array_reverse($data, true) as $key => $value) {
-            if ($scheduled >= $maxItems) {
+        $batch = [];
+
+        foreach ($data as $key => $value) {
+            if (count($batch) >= $maxItems) {
                 break;
             }
 
-            $stack[] = [$value, $key, 1];
+            $batch[] = [$value, $key, 1];
+        }
+
+        for ($i = count($batch) - 1; $i >= 0; $i--) {
+            $stack[] = $batch[$i];
             $scheduled++;
         }
 
-        while ($stack !== []) {
-            if ($processed >= $maxItems) {
-                break;
-            }
-
+        while ($stack !== [] && $processed < $maxItems) {
             $item = array_pop($stack);
+
             if (!is_array($item) || count($item) !== 3) {
                 continue;
             }
 
             [$value, $key, $depth] = $item;
-
             $processed++;
 
             if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
@@ -123,17 +124,22 @@ trait ModuleHelperTrait
                     continue;
                 }
 
-                foreach (array_reverse($value, true) as $childKey => $childValue) {
-                    if ($scheduled >= $maxItems) {
-                        break 2;
+                $children = [];
+
+                foreach ($value as $childKey => $childValue) {
+                    if ($scheduled + count($children) >= $maxItems) {
+                        break;
                     }
 
-                    $stack[] = [
+                    $children[] = [
                         $childValue,
                         $childKey,
                         $depth + 1,
                     ];
+                }
 
+                for ($i = count($children) - 1; $i >= 0; $i--) {
+                    $stack[] = $children[$i];
                     $scheduled++;
                 }
 
@@ -180,7 +186,7 @@ trait ModuleHelperTrait
     protected function collectTargets(Context $context, array $targets): array
     {
         if (in_array('all', $targets, true) || in_array('payload', $targets, true)) {
-            return $this->flatten($context->getPayload(), true);
+            return $context->getFlattenedPayload(true);
         }
 
         $values = [];
