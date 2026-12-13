@@ -22,20 +22,31 @@ final class FileCacheTest extends TestCase
     public function testWriteAndReadFreshCache(): void
     {
         $dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'wafu-cache-test-' . uniqid('', true);
+
+        mkdir($dir, 0700, true);
+
         $cache = new FileCache($dir, 'ruleset.json');
 
-        $data = ['version' => '1.0', '_fetched_at' => time(), '_ttl' => 300];
-        $cache->write($data);
+        $data = [
+            'version'     => '1.0',
+            '_fetched_at' => time(),
+            '_ttl'        => 300,
+        ];
 
-        self::assertTrue($cache->exists());
-        self::assertSame($data, $cache->read());
-        self::assertTrue($cache->isFresh(time(), time(), 300));
-        self::assertFalse($cache->isFresh(time() + 400, time(), 300));
+        try {
+            $cache->write($data);
 
-        @unlink($cache->path());
-        @rmdir($dir);
+            self::assertTrue($cache->exists());
+            self::assertSame($data, $cache->read());
+            self::assertTrue($cache->isFresh(time(), time(), 300));
+            self::assertFalse($cache->isFresh(time() + 400, time(), 300));
+        }
+        finally {
+            @unlink($dir . DIRECTORY_SEPARATOR . 'ruleset.json');
+            @unlink($dir . DIRECTORY_SEPARATOR . '.wafu-cache.lock');
+            @rmdir($dir);
+        }
     }
-
 
     public function testReadRejectsCacheLargerThanConfiguredLimit(): void
     {
