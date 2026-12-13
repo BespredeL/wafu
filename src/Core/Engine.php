@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Core;
 
 use Bespredel\Wafu\Contracts\ModuleInterface;
+use Bespredel\Wafu\Contracts\ReportSafeActionInterface;
 use Bespredel\Wafu\Registry\ModuleRegistry;
 
 final class Engine
@@ -73,7 +74,7 @@ final class Engine
      * short aliases match) are executed. Order follows the configured pipeline.
      *
      * @param Context  $context
-     * @param string[] $only    If non-empty, restrict execution to these module names/aliases.
+     * @param string[] $only If non-empty, restrict execution to these module names/aliases.
      *
      * @return Decision
      *
@@ -81,52 +82,86 @@ final class Engine
      */
     public function run(Context $context, array $only = []): Decision
     {
-        $pipeline = $only !== [] ? $this->filterPipeline($only) : $this->pipeline;
+        $pipeline = $only !== []
+            ? $this->filterPipeline($only)
+            : $this->pipeline;
 
         foreach ($pipeline as $moduleName) {
             $module = $this->moduleRegistry->get($moduleName);
-
             if (!$module instanceof ModuleInterface) {
                 continue;
             }
 
             $decision = $module->handle($context);
-
             if ($decision === null) {
                 continue;
             }
 
             if ($decision->isBlocked()) {
-                // Execute action if present
-                $action = $decision->getAction();
-                if ($action !== null) {
-                    $action->execute($context);
-                }
-
-                // report-only: does not block, but retains auditing
                 if ($this->mode === self::MODE_REPORT) {
-                    $context->setAttribute(ContextKeys::REPORT_ONLY, true);
-                    $context->setAttribute(ContextKeys::REPORT_DECISION, [
-                        'reason'  => $decision->getReason(),
-                        'status'  => $decision->getStatus(),
-                        'headers' => $decision->getHeaders(),
-                        'meta'    => $decision->getMeta(),
-                    ]);
+                    $this->recordReportDecision($context, $decision);
 
+                    // Only explicitly report-safe actions may run.
+                    $this->executeAction($decision, $context);
+
+                    // Report mode must never block the request.
                     return Decision::allow();
                 }
+
+                $this->executeAction($decision, $context);
 
                 return $decision;
             }
 
-            // Execute action for non-blocking decisions
-            $action = $decision->getAction();
-            if ($action !== null) {
-                $action->execute($context);
-            }
+            // Non-blocking decisions may also contain disruptive actions.
+            // In report mode, execute only explicitly safe actions.
+            $this->executeAction($decision, $context);
         }
 
         return Decision::allow();
+    }
+
+    /**
+     * Execute an action according to the current operating mode.
+     *
+     * @param Decision $decision WAFU decision.
+     * @param Context  $context  WAFU context.
+     *
+     * @return void
+     */
+    private function executeAction(Decision $decision, Context $context): void
+    {
+        $action = $decision->getAction();
+
+        if ($action === null) {
+            return;
+        }
+
+        if ($this->mode === self::MODE_REPORT && !$action instanceof ReportSafeActionInterface) {
+            return;
+        }
+
+        $action->execute($context);
+    }
+
+    /**
+     * Store information about a detected blocking decision.
+     *
+     * @param Context  $context  WAFU context.
+     * @param Decision $decision WAFU decision.
+     *
+     * @return void
+     */
+    private function recordReportDecision(Context $context, Decision $decision): void
+    {
+        $context->setAttribute(ContextKeys::REPORT_ONLY, true);
+
+        $context->setAttribute(ContextKeys::REPORT_DECISION, [
+            'reason'  => $decision->getReason(),
+            'status'  => $decision->getStatus(),
+            'headers' => $decision->getHeaders(),
+            'meta'    => $decision->getMeta(),
+        ]);
     }
 
     /**
@@ -148,29 +183,29 @@ final class Engine
             $this->pipeline,
             static function (string $entry) use ($normalised): bool {
                 $lowerEntry = strtolower($entry);
+
                 if (in_array($lowerEntry, $normalised, true)) {
                     return true;
                 }
 
-                // Short alias match: convert class basename to snake_case
-                $basename  = strpos($entry, '\\') !== false
+                $basename = strpos($entry, '\\') !== false
                     ? substr($entry, strrpos($entry, '\\') + 1)
                     : $entry;
-                $snakeCase = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $basename));
+
+                $snakeCase = strtolower((string)preg_replace('/(?<!^)[A-Z]/', '_$0', $basename));
+
                 if (in_array($snakeCase, $normalised, true)) {
                     return true;
                 }
 
-                // Strip trailing "_module" (e.g. "ip_blocklist_module" => "ip_blocklist")
-                $short = (string) preg_replace('/_module$/', '', $snakeCase);
+                $short = (string)preg_replace('/_module$/', '', $snakeCase);
                 if (in_array($short, $normalised, true)) {
                     return true;
                 }
 
-                // Also check if user passed "ip_blocklist_module" and entry in pipeline is "ip_blocklist"
-                $entryShort = (string) preg_replace('/_module$/', '', $lowerEntry);
+                $entryShort = (string)preg_replace('/_module$/', '', $lowerEntry);
                 foreach ($normalised as $target) {
-                    $targetShort = (string) preg_replace('/_module$/', '', $target);
+                    $targetShort = (string)preg_replace('/_module$/', '', $target);
                     if ($entryShort === $targetShort) {
                         return true;
                     }

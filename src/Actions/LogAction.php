@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Actions;
 
 use Bespredel\Wafu\Contracts\ActionInterface;
+use Bespredel\Wafu\Contracts\ReportSafeActionInterface;
 use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Psr\Log\LoggerInterface;
 
-final class LogAction implements ActionInterface
+final class LogAction implements ActionInterface, ReportSafeActionInterface
 {
     /**
      * @param string $channel
@@ -65,6 +66,7 @@ final class LogAction implements ActionInterface
             ], true) ? $lvl : 'warning';
 
             $logger->log($lvl, $message, $payload);
+
             return;
         }
 
