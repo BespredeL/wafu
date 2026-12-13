@@ -20,17 +20,32 @@ final class HttpClient
      */
     public function get(string $url, array $headers = []): array
     {
-        // Validate URL and check for SSRF protection
         if (!Net::isSafeExternalUrl($url)) {
-            return ['status' => 0, 'headers' => [], 'body' => ''];
+            return $this->emptyResponse();
         }
 
-        // Use ext-curl if available, otherwise use stream
-        if (function_exists('curl_init')) {
-            return $this->curlGet($url, $headers);
+        // Without cURL we cannot safely pin DNS resolution to verified IPs.
+        if (!function_exists('curl_init')) {
+            return $this->emptyResponse();
         }
 
-        return $this->streamGet($url, $headers);
+        $parsed = parse_url($url);
+
+        if ($parsed === false || empty($parsed['host'])) {
+            return $this->emptyResponse();
+        }
+
+        $host = strtolower(trim($parsed['host'], '[]'));
+        $scheme = strtolower($parsed['scheme']);
+        $port = (int)($parsed['port'] ?? ($scheme === 'https' ? 443 : 80));
+
+        $addresses = Net::resolvePublicAddresses($host);
+
+        if ($addresses === []) {
+            return $this->emptyResponse();
+        }
+
+        return $this->curlGet($url, $headers, $host, $port, $addresses);
     }
 
     /**
@@ -38,95 +53,75 @@ final class HttpClient
      *
      * @param string $url
      * @param array  $headers
+     * @param string $host
+     * @param int    $port
+     * @param array  $addresses
      *
      * @return array
      */
-    private function curlGet(string $url, array $headers): array
+    private function curlGet(string $url, array $headers, string $host, int $port, array $addresses): array
     {
-        $ch = curl_init($url);
-        $h = $this->buildHeaderLines($headers, false);
+        $ch = curl_init();
 
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER  => true,
-            CURLOPT_FOLLOWLOCATION  => false,
-            CURLOPT_MAXREDIRS       => 0,
-            CURLOPT_TIMEOUT         => 5,
-            CURLOPT_CONNECTTIMEOUT  => 3,
-            CURLOPT_HTTPHEADER      => $h,
-            CURLOPT_HEADER          => true,
-            CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS, // Only HTTP/HTTPS
-            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, // Only HTTP/HTTPS for redirects (if enabled)
-            CURLOPT_SSL_VERIFYPEER  => true,
-            CURLOPT_SSL_VERIFYHOST  => 2,
-            CURLOPT_USERAGENT       => self::DEFAULT_USER_AGENT,
-        ]);
+        if ($ch === false) {
+            return $this->emptyResponse();
+        }
+
+        $resolve = [];
+
+        foreach ($addresses as $address) {
+            // cURL requires IPv6 addresses in square brackets.
+            $curlAddress = str_contains($address, ':')
+                ? '[' . $address . ']'
+                : $address;
+
+            $resolve[] = $host . ':' . $port . ':' . $curlAddress;
+        }
+
+        $headerLines = $this->buildHeaderLines($headers);
+
+        $options = [
+            CURLOPT_URL            => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_MAXREDIRS      => 0,
+            CURLOPT_TIMEOUT        => 5,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_HTTPHEADER     => $headerLines,
+            CURLOPT_HEADER         => true,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_USERAGENT      => self::DEFAULT_USER_AGENT,
+            CURLOPT_RESOLVE        => $resolve,
+
+            // Do not allow environment proxy settings to bypass DNS pinning.
+            CURLOPT_PROXY          => '',
+            CURLOPT_NOPROXY        => '*',
+        ];
+
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            $options[CURLOPT_PROTOCOLS_STR] = 'http,https';
+        }
+
+        curl_setopt_array($ch, $options);
 
         $raw = curl_exec($ch);
         $errno = curl_errno($ch);
         $info = curl_getinfo($ch);
+
         curl_close($ch);
 
         if ($raw === false || $errno !== 0) {
-            return ['status' => 0, 'headers' => [], 'body' => ''];
+            return $this->emptyResponse();
         }
 
         $headerSize = (int)($info['header_size'] ?? 0);
-        $headerRaw = substr($raw, 0, $headerSize);
-        $body = substr($raw, $headerSize);
 
         return [
             'status'  => (int)($info['http_code'] ?? 0),
-            'headers' => $this->parseHeaders($headerRaw),
-            'body'    => (string)$body,
-        ];
-    }
-
-    /**
-     * Get HTTP response using stream.
-     *
-     * @param string $url
-     * @param array  $headers
-     *
-     * @return array
-     */
-    private function streamGet(string $url, array $headers): array
-    {
-        $headerLines = $this->buildHeaderLines($headers, true);
-
-        $ctx = stream_context_create([
-            'http' => [
-                'method'          => 'GET',
-                'header'          => implode("\r\n", $headerLines),
-                'timeout'         => 5,
-                'ignore_errors'   => true,
-                'follow_location' => 0,
-                'max_redirects'   => 0,
-            ],
-            'ssl'  => [
-                'verify_peer'       => true,
-                'verify_peer_name'  => true,
-                'allow_self_signed' => false,
-            ],
-        ]);
-
-        $body = @file_get_contents($url, false, $ctx);
-        $body = $body === false ? '' : $body;
-
-        $status = 0;
-        $respHeaders = [];
-        if (isset($http_response_header) && is_array($http_response_header)) {
-            $respHeaders = $this->parseHeaders(implode("\r\n", $http_response_header));
-            // first line: HTTP/1.1 200 OK
-            $first = $http_response_header[0] ?? '';
-            if (preg_match('/\s(\d{3})\s/', $first, $m)) {
-                $status = (int)$m[1];
-            }
-        }
-
-        return [
-            'status'  => $status,
-            'headers' => $respHeaders,
-            'body'    => (string)$body,
+            'headers' => $this->parseHeaders(substr($raw, 0, $headerSize)),
+            'body'    => substr($raw, $headerSize),
         ];
     }
 
@@ -134,31 +129,35 @@ final class HttpClient
      * Build and sanitize HTTP header lines.
      *
      * @param array $headers
-     * @param bool  $ensureUserAgent
      *
      * @return array
      */
-    private function buildHeaderLines(array $headers, bool $ensureUserAgent = false): array
+    private function buildHeaderLines(array $headers): array
     {
         $headerLines = [];
-        $hasUa = false;
+        $hasUserAgent = false;
 
-        foreach ($headers as $k => $v) {
-            $k = preg_replace('/[\r\n]/', '', (string)$k);
-            $v = preg_replace('/[\r\n]/', '', (string)$v);
-
-            if ($k === '' || $v === '') {
+        foreach ($headers as $key => $value) {
+            if (!is_scalar($key) || !is_scalar($value)) {
                 continue;
             }
 
-            if (strtolower((string)$k) === 'user-agent') {
-                $hasUa = true;
+            $key = trim((string)$key);
+            $value = trim((string)$value);
+
+            // Reject CR/LF instead of silently modifying header values.
+            if ($key === '' || preg_match('/[\r\n:]/', $key) || preg_match('/[\r\n]/', $value)) {
+                continue;
             }
 
-            $headerLines[] = $k . ': ' . $v;
+            if (strtolower($key) === 'user-agent') {
+                $hasUserAgent = true;
+            }
+
+            $headerLines[] = $key . ': ' . $value;
         }
 
-        if ($ensureUserAgent && !$hasUa) {
+        if (!$hasUserAgent) {
             $headerLines[] = 'User-Agent: ' . self::DEFAULT_USER_AGENT;
         }
 
@@ -179,27 +178,41 @@ final class HttpClient
 
         foreach ($lines as $line) {
             $line = trim($line);
+
             if ($line === '' || !str_contains($line, ':')) {
                 continue;
             }
 
-            [$k, $v] = explode(':', $line, 2);
-            $k = strtolower(trim($k));
-            $v = trim($v);
+            [$key, $value] = explode(':', $line, 2);
 
-            if ($k === '') {
+            $key = strtolower(trim($key));
+            $value = trim($value);
+
+            if ($key === '') {
                 continue;
             }
 
-            // Handle duplicate headers according to RFC 7230
-            // Multiple values should be combined with comma
-            if (isset($headers[$k])) {
-                $headers[$k] .= ', ' . $v;
+            if (isset($headers[$key])) {
+                $headers[$key] .= ', ' . $value;
             } else {
-                $headers[$k] = $v;
+                $headers[$key] = $value;
             }
         }
 
         return $headers;
+    }
+
+    /**
+     * Return a safe empty response.
+     *
+     * @return array
+     */
+    private function emptyResponse(): array
+    {
+        return [
+            'status'  => 0,
+            'headers' => [],
+            'body'    => '',
+        ];
     }
 }

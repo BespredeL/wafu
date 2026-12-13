@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Tests;
 
 use Bespredel\Wafu\Core\Context;
+use Bespredel\Wafu\Core\Net;
 use PHPUnit\Framework\TestCase;
 
 final class IpResolutionTest extends TestCase
@@ -40,5 +41,34 @@ final class IpResolutionTest extends TestCase
         );
 
         self::assertSame('192.0.2.1', $context->getIp());
+    }
+
+    public function testLocalhostIsInternal(): void
+    {
+        self::assertTrue(Net::isInternalHost('localhost'));
+        self::assertTrue(Net::isInternalHost('127.0.0.1'));
+        self::assertTrue(Net::isInternalHost('::1'));
+    }
+
+    public function testPrivateIpIsInternal(): void
+    {
+        self::assertTrue(Net::isInternalIp('10.0.0.1'));
+        self::assertTrue(Net::isInternalIp('192.168.1.1'));
+        self::assertTrue(Net::isInternalIp('172.16.0.1'));
+        self::assertTrue(Net::isInternalIp('fc00::1'));
+    }
+
+    public function testPublicIpIsNotInternal(): void
+    {
+        self::assertFalse(Net::isInternalIp('8.8.8.8'));
+        self::assertFalse(Net::isInternalIp('2606:4700:4700::1111'));
+    }
+
+    public function testUnsafeUrlIsRejected(): void
+    {
+        self::assertFalse(Net::isSafeExternalUrl('http://127.0.0.1'));
+        self::assertFalse(Net::isSafeExternalUrl('http://localhost'));
+        self::assertFalse(Net::isSafeExternalUrl('file:///etc/passwd'));
+        self::assertFalse(Net::isSafeExternalUrl('http://user:pass@example.com'));
     }
 }
