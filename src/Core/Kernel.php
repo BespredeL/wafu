@@ -46,8 +46,15 @@ final class Kernel
     private Engine $engine;
 
     /**
+     * Inspection bounds from the local config.
+     *
+     * @var InspectionLimits
+     */
+    private InspectionLimits $limits;
+
+    /**
      * Constructor.
-     * 
+     *
      * @param array|string $configPath Path to configuration file or array
      *
      * @throws \ReflectionException
@@ -64,6 +71,7 @@ final class Kernel
         $this->patternRegistry = $boot['patternRegistry'];
         $this->moduleRegistry = $boot['moduleRegistry'];
         $this->engine = $boot['engine'];
+        $this->limits = InspectionLimits::fromArray($this->config['inspection'] ?? []);
     }
 
     /**
@@ -122,7 +130,7 @@ final class Kernel
         if (!($this->config['enabled'] ?? true)) {
             return [
                 'decision' => Decision::allow(),
-                'context'  => new Context($server, $query, $body, $cookies, $headers, [], false, $attributes),
+                'context'  => new Context($server, $query, $body, $cookies, $headers, [], false, $attributes, $this->limits),
             ];
         }
 
@@ -137,7 +145,8 @@ final class Kernel
             $headers,
             is_array($trustedProxies) ? $trustedProxies : [],
             $trustForwarded,
-            $attributes
+            $attributes,
+            $this->limits
         );
 
         $decision = $this->engine->run($context, $only);
@@ -150,7 +159,7 @@ final class Kernel
      *
      * @param Context  $context
      * @param int      $statusCode
-     * @param string[] $only       If non-empty, run only these module names/aliases.
+     * @param string[] $only If non-empty, run only these module names/aliases.
      *
      * @return Decision
      *
@@ -175,6 +184,16 @@ final class Kernel
     public function getConfig(): array
     {
         return $this->config;
+    }
+
+    /**
+     * Inspection bounds from the local config.
+     *
+     * @return InspectionLimits
+     */
+    public function getInspectionLimits(): InspectionLimits
+    {
+        return $this->limits;
     }
 
     /**

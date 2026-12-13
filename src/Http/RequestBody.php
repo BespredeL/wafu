@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Http;
 
+use Bespredel\Wafu\Core\InspectionLimits;
+
 /**
  * Builds the body array inspected by the WAF.
  *
@@ -31,7 +33,7 @@ final class RequestBody
         string  $raw = '',
         ?string $contentType = null,
         array   $fileNames = [],
-        int     $maxDepth = 32
+        int     $maxDepth = InspectionLimits::DEFAULT_MAX_DEPTH
     ): array
     {
         $media = self::mediaType($contentType);

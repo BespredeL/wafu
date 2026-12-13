@@ -72,7 +72,8 @@ final class WafuSubscriber implements EventSubscriberInterface
             $request->request->all(),
             $request->getContent(),
             $request->headers->get('Content-Type'),
-            RequestBody::collectFileNames($request->files->all())
+            RequestBody::collectFileNames($request->files->all()),
+            $this->wafKernel->getInspectionLimits()->maxDepth
         );
 
         $result = $this->wafKernel->handleWithContext(

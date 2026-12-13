@@ -62,11 +62,12 @@ final class ConfigLoader
     private static function normalize(array $config): array
     {
         $defaults = [
-            'enabled'  => true,
-            'pipeline' => [],
-            'modules'  => [],
-            'patterns' => [],
-            'actions'  => [],
+            'enabled'    => true,
+            'pipeline'   => [],
+            'modules'    => [],
+            'patterns'   => [],
+            'actions'    => [],
+            'inspection' => InspectionLimits::defaults()->toArray(),
         ];
 
         $config = array_replace_recursive($defaults, $config);

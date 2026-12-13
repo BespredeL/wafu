@@ -8,6 +8,7 @@ use Bespredel\Wafu\Contracts\ActionInterface;
 use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Bespredel\Wafu\Core\Decision;
+use Bespredel\Wafu\Core\InspectionLimits;
 
 trait ModuleHelperTrait
 {
@@ -164,10 +165,11 @@ trait ModuleHelperTrait
         }
 
         $delimiter = $pattern[0];
+        $limits = InspectionLimits::active();
 
         return $delimiter
-            . '(*LIMIT_MATCH=100000)'
-            . '(*LIMIT_DEPTH=1000)'
+            . '(*LIMIT_MATCH=' . $limits->pcreMatchLimit . ')'
+            . '(*LIMIT_DEPTH=' . $limits->pcreDepthLimit . ')'
             . substr($pattern, 1);
     }
 }

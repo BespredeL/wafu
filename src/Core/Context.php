@@ -84,28 +84,38 @@ final class Context
     private ?string $inspectionIncompleteReason = null;
 
     /**
+     * Active inspection bounds.
+     *
+     * @var InspectionLimits
+     */
+    private InspectionLimits $limits;
+
+    /**
      * Constructor.
      *
-     * @param array $server                $_SERVER or adapted array
-     * @param array $query                 $_GET
-     * @param array $body                  $_POST / parsed body
-     * @param array $cookies               $_COOKIE
-     * @param array $headers               HTTP headers
-     * @param array $trustedProxies        CIDR/IP list of trusted proxies
-     * @param bool  $trustForwardedHeaders whether to trust X-Forwarded-For (only if REMOTE_ADDR is in trustedProxies)
-     * @param array $attributes            Initial context attributes
+     * @param array                 $server                $_SERVER or adapted array
+     * @param array                 $query                 $_GET
+     * @param array                 $body                  $_POST / parsed body
+     * @param array                 $cookies               $_COOKIE
+     * @param array                 $headers               HTTP headers
+     * @param array                 $trustedProxies        CIDR/IP list of trusted proxies
+     * @param bool                  $trustForwardedHeaders whether to trust X-Forwarded-For (only if REMOTE_ADDR is in trustedProxies)
+     * @param array                 $attributes            Initial context attributes
+     * @param InspectionLimits|null $limits                Inspection bounds. Null uses the defaults.
      */
     public function __construct(
-        array $server,
-        array $query = [],
-        array $body = [],
-        array $cookies = [],
-        array $headers = [],
-        array $trustedProxies = [],
-        bool  $trustForwardedHeaders = false,
-        array $attributes = []
+        array             $server,
+        array             $query = [],
+        array             $body = [],
+        array             $cookies = [],
+        array             $headers = [],
+        array             $trustedProxies = [],
+        bool              $trustForwardedHeaders = false,
+        array             $attributes = [],
+        ?InspectionLimits $limits = null
     )
     {
+        $this->limits = $limits ?? InspectionLimits::defaults();
         $this->method = strtoupper($server['REQUEST_METHOD'] ?? 'GET');
         $this->uri = $server['REQUEST_URI'] ?? '/';
 
@@ -267,9 +277,9 @@ final class Context
      */
     public function flattenValues(array $data, bool $includeKeys = true): array
     {
-        $maxDepth = 32;
-        $maxItems = 10000;
-        $maxValueBytes = 1048576;
+        $maxDepth = $this->limits->maxDepth;
+        $maxItems = $this->limits->maxItems;
+        $maxValueBytes = $this->limits->maxBytes;
 
         $result = [];
         $stack = [];
@@ -401,7 +411,7 @@ final class Context
      */
     public function inspectString(string $value): string
     {
-        if (strlen($value) > 1048576) {
+        if (strlen($value) > $this->limits->maxBytes) {
             $this->markInspectionIncomplete('Maximum input value size exceeded');
         }
 

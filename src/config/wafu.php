@@ -55,6 +55,29 @@ return [
     ],
     'trust_forwarded_headers' => false,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Inspection limits
+    |--------------------------------------------------------------------------
+    |
+    | These bounds stay local. A remote ruleset cannot change them.
+    |
+    | max_bytes         — one string. Longer input is not truncated: the request is blocked.
+    | max_items         — keys and values walked in one array.
+    | max_depth         — array nesting, and JSON decode depth.
+    | pcre_match_limit  — (*LIMIT_MATCH) baked into every pattern.
+    | pcre_depth_limit  — (*LIMIT_DEPTH) baked into every pattern.
+    |
+    | A PCRE limit error blocks the request.
+    */
+    'inspection'              => [
+        'max_bytes'        => 1048576,
+        'max_items'        => 10000,
+        'max_depth'        => 32,
+        'pcre_match_limit' => 100000,
+        'pcre_depth_limit' => 1000,
+    ],
+
     /* ---------------------------------------------------------------------
      | Pipeline (execution order)
      | ---------------------------------------------------------------------

@@ -49,6 +49,13 @@ final class ConfigSchemaValidator
             throw new RuntimeException('Config key "remote_rules" must be an array');
         }
 
+        $inspection = $config['inspection'] ?? [];
+        if (!is_array($inspection)) {
+            throw new RuntimeException('Config key "inspection" must be an array');
+        }
+
+        InspectionLimits::fromArray($inspection);
+
         foreach ($config['pipeline'] as $moduleName) {
             if (!isset($config['modules'][$moduleName])) {
                 throw new RuntimeException("Module '{$moduleName}' declared in pipeline but not defined in modules");

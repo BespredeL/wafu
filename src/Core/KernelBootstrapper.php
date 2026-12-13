@@ -29,6 +29,7 @@ final class KernelBootstrapper
         'trusted_proxies',
         'trust_forwarded_headers',
         'remote_rules',
+        'inspection',
     ];
 
     /**
@@ -42,13 +43,18 @@ final class KernelBootstrapper
     public function bootstrap(array $localConfig, ?array $remoteConfig): array
     {
         $config = $this->mergeConfigs($localConfig, $remoteConfig);
+        $limits = InspectionLimits::fromArray(
+            is_array($config['inspection'] ?? null) ? $config['inspection'] : []
+        );
+        $config['inspection'] = $limits->toArray();
 
         $actionRegistry = new ActionRegistry($config['actions'] ?? []);
         $patternRegistry = new PatternRegistry($config['patterns'] ?? []);
         $moduleRegistry = new ModuleRegistry(
             $config['modules'] ?? [],
             $actionRegistry,
-            $patternRegistry
+            $patternRegistry,
+            $limits
         );
 
         $engine = new Engine(

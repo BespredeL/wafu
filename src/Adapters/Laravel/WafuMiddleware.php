@@ -89,7 +89,8 @@ final class WafuMiddleware
             $request->request->all(),
             $request->getContent(),
             $request->headers->get('Content-Type'),
-            RequestBody::collectFileNames($request->files->all())
+            RequestBody::collectFileNames($request->files->all()),
+            $this->kernel->getInspectionLimits()->maxDepth
         );
 
         $result = $this->kernel->handleWithContext(
@@ -148,11 +149,7 @@ final class WafuMiddleware
 
         $response = response($body, $status);
 
-        $headers = array_replace(
-            (array)($respSpec['headers'] ?? []),
-            $decision->getHeaders()
-        );
-
+        $headers = array_replace((array)($respSpec['headers'] ?? []), $decision->getHeaders());
         foreach ($headers as $name => $value) {
             if (!is_scalar($value)) {
                 continue;

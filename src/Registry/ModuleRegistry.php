@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Registry;
 
 use Bespredel\Wafu\Contracts\ModuleInterface;
+use Bespredel\Wafu\Core\InspectionLimits;
 use ReflectionClass;
 use RuntimeException;
 
@@ -36,6 +37,13 @@ final class ModuleRegistry extends AbstractRegistry
     private PatternRegistry $patternRegistry;
 
     /**
+     * Limits applied while pattern modules compile their expressions.
+     *
+     * @var InspectionLimits
+     */
+    private InspectionLimits $limits;
+
+    /**
      * Cached module instances.
      *
      * @var array
@@ -43,19 +51,22 @@ final class ModuleRegistry extends AbstractRegistry
     private array $instances = [];
 
     /**
-     * @param array                $modulesConfig
-     * @param ActionRegistry       $actionRegistry
-     * @param PatternRegistry|null $patternRegistry
+     * @param array                 $modulesConfig
+     * @param ActionRegistry        $actionRegistry
+     * @param PatternRegistry|null  $patternRegistry
+     * @param InspectionLimits|null $limits
      */
     public function __construct(
-        array            $modulesConfig,
-        ActionRegistry   $actionRegistry,
-        ?PatternRegistry $patternRegistry = null
+        array             $modulesConfig,
+        ActionRegistry    $actionRegistry,
+        ?PatternRegistry  $patternRegistry = null,
+        ?InspectionLimits $limits = null
     )
     {
         $this->modulesConfig = $modulesConfig;
         $this->actionRegistry = $actionRegistry;
         $this->patternRegistry = $patternRegistry ?? new PatternRegistry([]);
+        $this->limits = $limits ?? InspectionLimits::defaults();
     }
 
     /**
@@ -104,7 +115,13 @@ final class ModuleRegistry extends AbstractRegistry
             );
         }
 
-        $instance = $this->instantiate($class, $config);
+        InspectionLimits::use($this->limits);
+        try {
+            $instance = $this->instantiate($class, $config);
+        }
+        finally {
+            InspectionLimits::use(null);
+        }
 
         return $this->instances[$name] = $instance;
     }

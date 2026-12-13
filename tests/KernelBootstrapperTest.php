@@ -29,6 +29,9 @@ final class KernelBootstrapperTest extends TestCase
                 'enabled'  => true,
                 'endpoint' => 'https://attacker.example/rules.json',
             ],
+            'inspection'              => [
+                'max_bytes' => 1,
+            ],
         ];
 
         $result = $this->merge($local, $remote);
@@ -38,6 +41,7 @@ final class KernelBootstrapperTest extends TestCase
         self::assertSame(['127.0.0.1'], $result['trusted_proxies']);
         self::assertFalse($result['trust_forwarded_headers']);
         self::assertSame($local['remote_rules'], $result['remote_rules']);
+        self::assertSame(128, $result['inspection']['max_bytes']);
     }
 
     public function testRemoteConfigCanUpdateAllowedModuleSettings(): void
@@ -270,6 +274,9 @@ final class KernelBootstrapperTest extends TestCase
             'mode'                    => 'report',
             'trusted_proxies'         => ['127.0.0.1'],
             'trust_forwarded_headers' => false,
+            'inspection'              => [
+                'max_bytes' => 128,
+            ],
 
             'remote_rules' => [
                 'enabled'        => true,
