@@ -39,7 +39,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | If the application is behind a trusted proxy/balancer (Nginx, Cloudflare, etc.),
-    | Specify the proxy's CIDR/IP and enable trust_forwarded_headers=true.
+    | specify the proxy's CIDR/IP and enable trust_forwarded_headers=true.
+    | The proxy must append the client address to X-Forwarded-For and should
+    | strip inbound CF-Connecting-IP / X-Real-IP. WAFU ignores those headers:
+    | a client can spoof them when the proxy does not overwrite them.
     |
     | Otherwise, leave trust_forwarded_headers=false to prevent XFF spoofing.
     */

@@ -92,7 +92,7 @@ final class Context
      * @param array $cookies               $_COOKIE
      * @param array $headers               HTTP headers
      * @param array $trustedProxies        CIDR/IP list of trusted proxies
-     * @param bool  $trustForwardedHeaders whether to trust XFF/X-Real-IP (only if REMOTE_ADDR is in trustedProxies)
+     * @param bool  $trustForwardedHeaders whether to trust X-Forwarded-For (only if REMOTE_ADDR is in trustedProxies)
      * @param array $attributes            Initial context attributes
      */
     public function __construct(
@@ -426,23 +426,10 @@ final class Context
             return $remoteAddr !== '' ? $remoteAddr : '0.0.0.0';
         }
 
-        // Priority: CF / X-Real-IP / XFF (first)
-        $cf = $headers['cf-connecting-ip'] ?? ($server['HTTP_CF_CONNECTING_IP'] ?? null);
-        if (is_string($cf) && $cf !== '') {
-            $ip = trim(explode(',', $cf)[0]);
-            if (Net::isValidIp($ip)) {
-                return $ip;
-            }
-        }
-
-        $xri = $headers['x-real-ip'] ?? ($server['HTTP_X_REAL_IP'] ?? null);
-        if (is_string($xri) && $xri !== '') {
-            $ip = trim(explode(',', $xri)[0]);
-            if (Net::isValidIp($ip)) {
-                return $ip;
-            }
-        }
-
+        // Only X-Forwarded-For is trusted, and only by walking from the right
+        // past trusted proxies. CF-Connecting-IP and X-Real-IP are single
+        // client-controlled values unless the proxy strips them, so they are
+        // not used for blocklist, rate limit, or abuse decisions.
         $xff = $headers['x-forwarded-for'] ?? ($server['HTTP_X_FORWARDED_FOR'] ?? null);
         if (is_string($xff) && $xff !== '') {
             // Traverse from right to left: find the first IP that is not a trusted proxy
