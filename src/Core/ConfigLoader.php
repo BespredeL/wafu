@@ -32,9 +32,8 @@ final class ConfigLoader
             }
 
             $basename = basename($realPath);
-            if (preg_match('/\.(php\d*|phtml|phar)$/i', $basename) === 0) {
-                // Only allow .php files for configuration
-                // This is a safety measure, but config files should typically be .php
+            if (!str_ends_with(strtolower($basename), '.php')) {
+                throw new RuntimeException('WAFU config file must have a .php extension');
             }
 
             $loaded = require $realPath;
