@@ -74,7 +74,7 @@ final class ContextTest extends TestCase
         self::assertSame(10000, strlen($flattened[0]));
     }
 
-    public function testFlattenedPayloadDoesNotConvertObjectsToStrings(): void
+    public function testFlattenedPayloadFailsClosedOnObjects(): void
     {
         $context = new Context(
             ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
@@ -84,7 +84,12 @@ final class ContextTest extends TestCase
             ]
         );
 
-        self::assertSame(['value'], $context->getFlattenedPayload());
+        $context->getFlattenedPayload();
+
+        self::assertSame(
+            'Unsupported input value skipped',
+            $context->getInspectionIncompleteReason()
+        );
     }
 
     public function testFlattenedPayloadMarksOversizedValueAsIncomplete(): void

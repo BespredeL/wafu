@@ -212,4 +212,92 @@ final class PatternModuleTest extends TestCase
 
         self::assertTrue($decision->isBlocked());
     }
+
+    public function testAttackInTheMiddleOfALongValueIsMatched(): void
+    {
+        $payload = str_repeat('A', 400000)
+            . ' UNION SELECT 1,2,3 FROM users'
+            . str_repeat('B', 400000);
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => $payload]
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('SQL injection detected', $decision->getReason());
+    }
+
+    public function testAttackAtTheEndOfAMaxSizedValueIsMatched(): void
+    {
+        $attack = ' UNION SELECT 1,2,3 FROM users';
+        $payload = str_repeat('A', 1048576 - strlen($attack)) . $attack;
+
+        self::assertSame(1048576, strlen($payload));
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => $payload]
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('SQL injection detected', $decision->getReason());
+    }
+
+    public function testAttackPastTheInspectionCapCannotBypass(): void
+    {
+        $payload = str_repeat('A', 1048576) . ' UNION SELECT 1,2,3 FROM users';
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => $payload]
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('Request inspection incomplete', $decision->getReason());
+    }
+
+    public function testAttackPastTheItemCapCannotBypass(): void
+    {
+        $query = [];
+        for ($i = 0; $i < 10001; $i++) {
+            $query['k' . $i] = 'safe';
+        }
+        $query['k10000'] = ' UNION SELECT 1,2,3 FROM users';
+
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/search'],
+            $query
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('Request inspection incomplete', $decision->getReason());
+    }
+
+    public function testBacktrackExhaustionFailsClosed(): void
+    {
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/search'],
+            [],
+            ['q' => str_repeat('select x ', 80000)]
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('Regular expression inspection failed', $decision->getReason());
+    }
+
+    public function testObjectPayloadCannotBypassInspection(): void
+    {
+        $decision = $this->kernel->handle(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/upload'],
+            [],
+            ['file' => new \stdClass()]
+        );
+
+        self::assertTrue($decision->isBlocked());
+        self::assertSame('Request inspection incomplete', $decision->getReason());
+    }
 }

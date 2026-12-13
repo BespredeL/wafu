@@ -276,6 +276,11 @@ final class Context
         $processed = 0;
 
         foreach ($data as $key => $value) {
+            if (count($stack) >= $maxItems) {
+                $this->markInspectionIncomplete('Maximum number of inspected items exceeded');
+                break;
+            }
+
             $stack[] = [$value, $key, 1];
         }
 
@@ -330,7 +335,12 @@ final class Context
                 }
 
                 $result[] = $stringValue;
+                continue;
             }
+
+            // Objects and resources are not scanned. Failing open would hide a payload.
+            $this->markInspectionIncomplete('Unsupported input value skipped');
+            break;
         }
 
         return $result;
