@@ -10,8 +10,8 @@ use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Bespredel\Wafu\Core\Decision;
 use Bespredel\Wafu\Modules\Support\SlidingWindowCounter;
-use Bespredel\Wafu\Traits\ModuleHelperTrait;
 use Bespredel\Wafu\Storage\FileStorage;
+use Bespredel\Wafu\Traits\ModuleHelperTrait;
 
 /**
  * 404 abuse detection module.
@@ -56,7 +56,7 @@ final class NotFoundAbuseModule implements ModuleInterface
         private int              $ttlMultiplier = 5
     )
     {
-        $storageDir = $storageDir ?? rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'wafu-404';
+        $storageDir = $storageDir ?? self::defaultStorageDir('wafu-404');
 
         $this->storage = new FileStorage($storageDir, $this->gcProbability, $this->ttlMultiplier);
         $this->counter = new SlidingWindowCounter($this->storage);
@@ -123,5 +123,30 @@ final class NotFoundAbuseModule implements ModuleInterface
         }
 
         return $context->getIp();
+    }
+
+    /**
+     * Get default storage directory.
+     *
+     * @param string $name Module name.
+     *
+     * @return string Default storage directory path.
+     */
+    private static function defaultStorageDir(string $name): string
+    {
+        $documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? getcwd();
+        $appRoot = realpath($documentRoot ?: '') ?: getcwd();
+
+        if ($appRoot === false) {
+            throw new \RuntimeException('Unable to determine application directory');
+        }
+
+        $namespace = hash('sha256', $appRoot);
+
+        return rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR
+            . $name
+            . DIRECTORY_SEPARATOR
+            . $namespace;
     }
 }

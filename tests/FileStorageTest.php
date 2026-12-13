@@ -22,6 +22,7 @@ final class FileStorageTest extends TestCase
         foreach (glob($this->dir . DIRECTORY_SEPARATOR . '*.json') ?: [] as $file) {
             @unlink($file);
         }
+        @unlink($this->dir . DIRECTORY_SEPARATOR . '.storage.lock');
         @rmdir($this->dir);
     }
 
@@ -62,7 +63,8 @@ final class FileStorageTest extends TestCase
             // read and write should return null/false without throwing fatal TypeError
             self::assertNull($storage->read($key));
             self::assertFalse($storage->write($key, ['count' => 2, 'ls' => time()]));
-        } finally {
+        }
+        finally {
             flock($fp, LOCK_UN);
             fclose($fp);
         }
@@ -80,5 +82,36 @@ final class FileStorageTest extends TestCase
 
         self::assertNull($storage->read('old_key'));
         self::assertNotNull($storage->read('new_key'));
+    }
+
+    public function testUpdateAndCleanupPreserveFreshRecords(): void
+    {
+        $storage = new FileStorage($this->dir, 1, 1, 0, 100);
+
+        $storage->update('fresh', static fn(?array $current): array => [
+            'count' => ($current['count'] ?? 0) + 1,
+            'ls'    => time(),
+        ]);
+
+        $storage->cleanup(60);
+
+        $record = $storage->read('fresh');
+
+        self::assertIsArray($record);
+        self::assertSame(1, $record['count']);
+    }
+
+    public function testCleanupDoesNotDeleteMalformedJson(): void
+    {
+        $storage = new FileStorage($this->dir, 1, 1, 0, 100);
+
+        $file = $this->dir . DIRECTORY_SEPARATOR
+            . hash('sha256', 'broken') . '.json';
+
+        file_put_contents($file, '{invalid json');
+
+        $storage->cleanup(60);
+
+        self::assertFileExists($file);
     }
 }
