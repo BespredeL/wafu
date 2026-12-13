@@ -16,6 +16,16 @@ abstract class AbstractPatternModule implements ModuleInterface
     use ModuleHelperTrait;
 
     /**
+     * Maximum PCRE match operations.
+     */
+    private const PCRE_LIMIT_MATCH = 100000;
+
+    /**
+     * Maximum PCRE recursion depth.
+     */
+    private const PCRE_LIMIT_DEPTH = 1000;
+
+    /**
      * Compiled patterns.
      *
      * @var array
@@ -23,6 +33,7 @@ abstract class AbstractPatternModule implements ModuleInterface
     protected array $compiledPatterns = [];
 
     /**
+     *
      * @param array                $targets
      * @param array                $patterns
      * @param ActionInterface|null $onMatch
@@ -37,7 +48,9 @@ abstract class AbstractPatternModule implements ModuleInterface
     {
         $patterns = $patterns !== [] ? $patterns : $this->getDefaultPatterns();
 
-        $this->compiledPatterns = $this->validatePatterns($patterns);
+        foreach ($this->validatePatterns($patterns) as $pattern) {
+            $this->compiledPatterns[] = $this->applyPcreLimits($pattern);
+        }
     }
 
     /**
@@ -54,6 +67,7 @@ abstract class AbstractPatternModule implements ModuleInterface
         }
 
         $values = $this->collectTargets($context, $this->targets);
+
         if ($values === []) {
             return null;
         }
@@ -66,9 +80,23 @@ abstract class AbstractPatternModule implements ModuleInterface
                 }
 
                 $chunks = $this->extractInspectionChunks($value);
-
                 foreach ($chunks as $chunk) {
                     $result = @preg_match($pattern, $chunk);
+
+                    // A PCRE execution error must not be treated as no match.
+                    if ($result === false) {
+                        $matchData = [
+                            'module'        => static::class,
+                            'pattern'       => $pattern,
+                            'pcre_error'    => preg_last_error(),
+                            'error_message' => preg_last_error_msg(),
+                            'targets'       => $this->targets,
+                        ];
+
+                        $context->setAttribute(ContextKeys::MATCH, $matchData);
+
+                        return $this->createDecision($context, $this->onMatch, 'Regular expression inspection failed', $matchData);
+                    }
 
                     if ($result === 1) {
                         $matchData = [
@@ -77,6 +105,7 @@ abstract class AbstractPatternModule implements ModuleInterface
                             'value'   => $this->truncate($chunk, 512),
                             'targets' => $this->targets,
                         ];
+
                         $context->setAttribute(ContextKeys::MATCH, $matchData);
 
                         return $this->createDecision($context, $this->onMatch, $this->reason, $matchData);
@@ -89,15 +118,37 @@ abstract class AbstractPatternModule implements ModuleInterface
     }
 
     /**
+     * Add execution limits to a PCRE pattern.
+     *
+     * PCRE limit verbs are placed immediately after the opening delimiter.
+     * They cannot increase limits configured by the PHP runtime.
+     *
+     * @param string $pattern Pattern to apply limits to.
+     *
+     * @return string Pattern with limits applied.
+     */
+
+    private function applyPcreLimits(string $pattern): string
+    {
+        $delimiter = $pattern[0];
+
+        return $delimiter
+            . '(*LIMIT_MATCH=' . self::PCRE_LIMIT_MATCH . ')'
+            . '(*LIMIT_DEPTH=' . self::PCRE_LIMIT_DEPTH . ')'
+            . substr($pattern, 1);
+    }
+
+    /**
      * Extract inspection chunks with overlapping windows to prevent ReDoS and truncation bypasses.
      *
      * @param string $value
      *
-     * @return array<int, string>
+     * @return array
      */
     protected function extractInspectionChunks(string $value): array
     {
         $len = strlen($value);
+
         if ($len <= 4096) {
             return [$value];
         }
