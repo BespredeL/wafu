@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Bespredel\Wafu\Tests;
 
 use Bespredel\Wafu\Actions\BlockAction;
+use Bespredel\Wafu\Contracts\AuditWriter;
 use Bespredel\Wafu\Core\Kernel;
 use Bespredel\Wafu\Modules\RegexMatchModule;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class RequestAuditTest extends TestCase
 {
@@ -113,6 +115,53 @@ final class RequestAuditTest extends TestCase
         self::assertSame(2048, filesize($this->path));
     }
 
+    public function testCustomWriterReceivesOnlyTheAttacker(): void
+    {
+        MemoryAuditWriter::$records = [];
+        $kernel = $this->kernel(true, 10485760, MemoryAuditWriter::class);
+
+        $kernel->handle($this->server('203.0.113.20', '/comment'), ['q' => 'hello']);
+        $blocked = $kernel->handle(
+            $this->server('203.0.113.10', '/search'),
+            ['q' => 'UNION SELECT 1']
+        );
+        $follow = $kernel->handle(
+            $this->server('203.0.113.10', '/comment'),
+            [],
+            ['comment' => 'missed payload', 'password' => 'secret-value']
+        );
+
+        self::assertTrue($blocked->isBlocked());
+        self::assertFalse($follow->isBlocked());
+        self::assertFileDoesNotExist($this->path);
+        self::assertCount(2, MemoryAuditWriter::$records);
+        self::assertSame('trigger', MemoryAuditWriter::$records[0]['watch']);
+        self::assertSame('block', MemoryAuditWriter::$records[0]['decision']);
+        self::assertSame('UNION SELECT 1', MemoryAuditWriter::$records[0]['query']['q']);
+        self::assertSame('follow', MemoryAuditWriter::$records[1]['watch']);
+        self::assertSame('missed payload', MemoryAuditWriter::$records[1]['body']['comment']);
+        self::assertSame('[redacted]', MemoryAuditWriter::$records[1]['body']['password']);
+    }
+
+    public function testWriterFailureDoesNotChangeTheDecision(): void
+    {
+        $kernel = $this->kernel(true, 10485760, FailingAuditWriter::class);
+
+        $decision = $kernel->handle(
+            $this->server('203.0.113.10', '/search'),
+            ['q' => 'UNION SELECT 1']
+        );
+
+        self::assertTrue($decision->isBlocked());
+    }
+
+    public function testWriterClassMustImplementAuditWriter(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        $this->kernel(true, 10485760, \stdClass::class);
+    }
+
     /**
      * @return array<int, array<string, mixed>>
      */
@@ -146,8 +195,18 @@ final class RequestAuditTest extends TestCase
         ];
     }
 
-    private function kernel(bool $enabled, int $maxFileBytes = 10485760): Kernel
+    private function kernel(bool $enabled, int $maxFileBytes = 10485760, ?string $writer = null): Kernel
     {
+        $accessLog = [
+            'enabled'        => $enabled,
+            'path'           => $this->path,
+            'max_file_bytes' => $maxFileBytes,
+            'track_seconds'  => 3600,
+        ];
+        if ($writer !== null) {
+            $accessLog['writer'] = $writer;
+        }
+
         return new Kernel([
             'enabled'    => true,
             'mode'       => 'enforce',
@@ -164,12 +223,38 @@ final class RequestAuditTest extends TestCase
                     'on_match' => 'block',
                 ],
             ],
-            'access_log' => [
-                'enabled'        => $enabled,
-                'path'           => $this->path,
-                'max_file_bytes' => $maxFileBytes,
-                'track_seconds'  => 3600,
-            ],
+            'access_log' => $accessLog,
         ]);
+    }
+}
+
+final class MemoryAuditWriter implements AuditWriter
+{
+    /**
+     * @var array<int, array<string, mixed>>
+     */
+    public static array $records = [];
+
+    /**
+     * @param array<string, mixed> $record
+     *
+     * @return void
+     */
+    public function write(array $record): void
+    {
+        self::$records[] = $record;
+    }
+}
+
+final class FailingAuditWriter implements AuditWriter
+{
+    /**
+     * @param array<string, mixed> $record
+     *
+     * @return void
+     */
+    public function write(array $record): void
+    {
+        throw new RuntimeException('database unavailable');
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Core;
 
+use Bespredel\Wafu\Contracts\AuditWriter;
+use ReflectionClass;
 use RuntimeException;
 
 final class ConfigSchemaValidator
@@ -100,6 +102,7 @@ final class ConfigSchemaValidator
         self::validateAccessLogInt($accessLog, 'track_seconds', 1, 604800);
         self::validateAccessLogInt($accessLog, 'max_file_bytes', 1024, 104857600);
         self::validateAccessLogInt($accessLog, 'max_value_bytes', 32, 65536);
+        self::validateAuditWriter($accessLog['writer'] ?? null);
 
         if (!array_key_exists('path', $accessLog) || $accessLog['path'] === null) {
             return;
@@ -113,6 +116,27 @@ final class ConfigSchemaValidator
         $name = basename($path);
         if ($name === '' || $name === '.' || $name === '..') {
             throw new RuntimeException('Config key "access_log.path" must name a file');
+        }
+    }
+
+    /**
+     * @param mixed $writer
+     *
+     * @return void
+     */
+    private static function validateAuditWriter(mixed $writer): void
+    {
+        if ($writer === null) {
+            return;
+        }
+
+        if (!is_string($writer) || !class_exists($writer) || !is_subclass_of($writer, AuditWriter::class)) {
+            throw new RuntimeException('Config key "access_log.writer" must be a class that implements AuditWriter');
+        }
+
+        $constructor = (new ReflectionClass($writer))->getConstructor();
+        if ($constructor !== null && $constructor->getNumberOfRequiredParameters() > 0) {
+            throw new RuntimeException('Config key "access_log.writer" must be constructable without arguments');
         }
     }
 

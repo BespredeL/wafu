@@ -87,13 +87,18 @@ return [
     | That client is then recorded, including later requests that pass the filters.
     |
     | enabled          — false until you want the journal. Stays local.
+    | writer           — null appends JSON lines to a file. Set a class that
+    |                    implements AuditWriter to store the same redacted
+    |                    record somewhere else (a database, a logger, a queue).
+    |                    The class is constructed without arguments.
     | track_seconds    — how long to keep recording the client after a match.
-    | path             — null writes requests.jsonl in a private temp directory.
+    | path             — file used when writer is null. null uses a private temp file.
     | max_file_bytes   — stop appending after this size (rotate the file yourself).
     | max_value_bytes  — truncate each stored string. Secrets are redacted first.
     */
     'access_log'              => [
         'enabled'         => false,
+        'writer'          => null,
         'track_seconds'   => 3600,
         'path'            => null,
         'max_file_bytes'  => 10485760,
@@ -503,7 +508,7 @@ return [
         // The TTL is taken from ruleset['ttl'] and will be "clipped" to max_ttl.
         'max_ttl'            => 60 * 60 * 24,
 
-        // Ruleset signature verification (optional, requires ext-sodium)
+        // Ruleset signature verification (optional, requires ext-openssl)
         'signature'          => [
             'enabled'    => true,
             'algo'       => 'rsa-sha256',

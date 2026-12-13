@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Audit;
 
+use Bespredel\Wafu\Contracts\AuditWriter;
 use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Bespredel\Wafu\Core\Decision;
 use Bespredel\Wafu\Storage\FileStorage;
 use Bespredel\Wafu\Support\RequestRedactor;
+use ReflectionClass;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -30,17 +33,17 @@ final class RequestAudit
 
     /**
      * @param bool        $enabled
-     * @param string|null $path
-     * @param int         $maxFileBytes
+     * @param string|null $path          Directory parent for the attacker marks. Also the file path of the default writer.
      * @param int         $maxValueBytes
-     * @param int         $trackSeconds How long to keep recording the client after a match.
+     * @param int         $trackSeconds  How long to keep recording the client after a match.
+     * @param AuditWriter $writer        Where each redacted record is stored.
      */
     public function __construct(
-        private bool    $enabled = false,
-        private ?string $path = null,
-        private int     $maxFileBytes = self::DEFAULT_MAX_FILE_BYTES,
-        private int     $maxValueBytes = self::DEFAULT_MAX_VALUE_BYTES,
-        private int     $trackSeconds = self::DEFAULT_TRACK_SECONDS
+        private bool        $enabled = false,
+        private ?string     $path = null,
+        private int         $maxValueBytes = self::DEFAULT_MAX_VALUE_BYTES,
+        private int         $trackSeconds = self::DEFAULT_TRACK_SECONDS,
+        private AuditWriter $writer = new JsonFileAuditWriter()
     )
     {
         $this->redactor = new RequestRedactor();
@@ -55,13 +58,15 @@ final class RequestAudit
     {
         $section = is_array($config['access_log'] ?? null) ? $config['access_log'] : [];
         $path = $section['path'] ?? null;
+        $file = is_string($path) && $path !== '' ? $path : null;
+        $maxFileBytes = is_int($section['max_file_bytes'] ?? null) ? $section['max_file_bytes'] : self::DEFAULT_MAX_FILE_BYTES;
 
         return new self(
             (bool)($section['enabled'] ?? false),
-            is_string($path) && $path !== '' ? $path : null,
-            is_int($section['max_file_bytes'] ?? null) ? $section['max_file_bytes'] : self::DEFAULT_MAX_FILE_BYTES,
+            $file,
             is_int($section['max_value_bytes'] ?? null) ? $section['max_value_bytes'] : self::DEFAULT_MAX_VALUE_BYTES,
-            is_int($section['track_seconds'] ?? null) ? $section['track_seconds'] : self::DEFAULT_TRACK_SECONDS
+            is_int($section['track_seconds'] ?? null) ? $section['track_seconds'] : self::DEFAULT_TRACK_SECONDS,
+            self::writer($section, $file, $maxFileBytes)
         );
     }
 
@@ -87,11 +92,11 @@ final class RequestAudit
                 return;
             }
 
-            $this->append($this->line($context, $decision, $phase, $triggered ? 'trigger' : 'follow'));
-
             if ($triggered) {
                 $this->watch($ip);
             }
+
+            $this->writer->write($this->recordOf($context, $decision, $phase, $triggered ? 'trigger' : 'follow'));
         }
         catch (Throwable) {
             // The audit trail must not block or pass a request by itself.
@@ -104,12 +109,13 @@ final class RequestAudit
      * @param string   $phase
      * @param string   $watch trigger|follow
      *
-     * @return string
+     * @return array<string, mixed>
      */
-    private function line(Context $context, Decision $decision, string $phase, string $watch): string
+    private function recordOf(Context $context, Decision $decision, string $phase, string $watch): array
     {
         $max = $this->maxValueBytes;
-        $record = [
+
+        return [
             'ts'       => gmdate('c'),
             'phase'    => $phase,
             'watch'    => $watch,
@@ -125,13 +131,6 @@ final class RequestAudit
             'cookies'  => $this->redactor->value($context->getCookies(), $max),
             'match'    => $this->redactor->value($context->getAttribute(ContextKeys::MATCH), $max),
         ];
-
-        $json = json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-        if (!is_string($json)) {
-            $json = '{}';
-        }
-
-        return $json . "\n";
     }
 
     /**
@@ -197,70 +196,43 @@ final class RequestAudit
             return $this->attackers;
         }
 
-        $directory = dirname($this->resolvePath()) . DIRECTORY_SEPARATOR . 'wafu-audit-ips';
+        $base = $this->path !== null
+            ? dirname($this->path)
+            : FileStorage::privateTempDir('wafu-audit');
+        $directory = $base . DIRECTORY_SEPARATOR . 'wafu-audit-ips';
 
         return $this->attackers = new FileStorage($directory, 0);
     }
 
     /**
-     * @param string $line
+     * @param array       $section
+     * @param string|null $path
+     * @param int         $maxFileBytes
      *
-     * @return void
+     * @return AuditWriter
      */
-    private function append(string $line): void
+    private static function writer(array $section, ?string $path, int $maxFileBytes): AuditWriter
     {
-        $path = $this->resolvePath();
-        $directory = dirname($path);
-
-        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
-            return;
+        $class = $section['writer'] ?? null;
+        if (!is_string($class) || $class === '' || $class === JsonFileAuditWriter::class) {
+            return new JsonFileAuditWriter($path, $maxFileBytes);
         }
 
-        if (is_link($path)) {
-            return;
+        if (!class_exists($class) || !is_subclass_of($class, AuditWriter::class)) {
+            throw new RuntimeException('Config key "access_log.writer" must be a class that implements AuditWriter');
         }
 
-        if (is_file($path) && filesize($path) >= $this->maxFileBytes) {
-            return;
+        $reflection = new ReflectionClass($class);
+        $constructor = $reflection->getConstructor();
+        if ($constructor !== null && $constructor->getNumberOfRequiredParameters() > 0) {
+            throw new RuntimeException('Config key "access_log.writer" must be constructable without arguments');
         }
 
-        $handle = @fopen($path, 'ab');
-        if ($handle === false) {
-            return;
+        $writer = $reflection->newInstance();
+        if (!$writer instanceof AuditWriter) {
+            throw new RuntimeException('Config key "access_log.writer" must be a class that implements AuditWriter');
         }
 
-        try {
-            if (!flock($handle, LOCK_EX)) {
-                return;
-            }
-
-            $stat = fstat($handle);
-            if (is_array($stat) && ($stat['size'] ?? 0) >= $this->maxFileBytes) {
-                return;
-            }
-
-            fwrite($handle, $line);
-            fflush($handle);
-        }
-        finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-        }
-
-        @chmod($path, 0600);
-    }
-
-    /**
-     * @return string
-     */
-    private function resolvePath(): string
-    {
-        if ($this->path !== null) {
-            return $this->path;
-        }
-
-        return FileStorage::privateTempDir('wafu-audit')
-            . DIRECTORY_SEPARATOR
-            . 'requests.jsonl';
+        return $writer;
     }
 }

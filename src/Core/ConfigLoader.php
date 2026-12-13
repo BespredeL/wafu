@@ -70,6 +70,7 @@ final class ConfigLoader
             'inspection' => InspectionLimits::defaults()->toArray(),
             'access_log' => [
                 'enabled'         => false,
+                'writer'          => null,
                 'path'            => null,
                 'track_seconds'   => 3600,
                 'max_file_bytes'  => 10485760,
