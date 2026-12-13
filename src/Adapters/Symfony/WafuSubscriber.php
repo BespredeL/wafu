@@ -8,6 +8,7 @@ use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Bespredel\Wafu\Core\Decision;
 use Bespredel\Wafu\Core\Kernel;
+use Bespredel\Wafu\Http\RequestBody;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -67,10 +68,17 @@ final class WafuSubscriber implements EventSubscriberInterface
                 : (string)$values;
         }
 
+        $body = RequestBody::build(
+            $request->request->all(),
+            $request->getContent(),
+            $request->headers->get('Content-Type'),
+            RequestBody::collectFileNames($request->files->all())
+        );
+
         $result = $this->wafKernel->handleWithContext(
             $request->server->all(),
             $request->query->all(),
-            $request->request->all(),
+            $body,
             $request->cookies->all(),
             $headers,
             [ContextKeys::LOGGER => $this->logger]

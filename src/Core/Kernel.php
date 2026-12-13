@@ -71,7 +71,7 @@ final class Kernel
      *
      * @param array    $server
      * @param array    $query
-     * @param array    $body
+     * @param array    $body       Parsed body. Use RequestBody::build() so JSON, raw bodies, and upload names are included.
      * @param array    $cookies
      * @param array    $headers
      * @param array    $attributes Initial context attributes (e.g. logger)

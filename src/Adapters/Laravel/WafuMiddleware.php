@@ -8,6 +8,7 @@ use Bespredel\Wafu\Core\Context;
 use Bespredel\Wafu\Core\ContextKeys;
 use Bespredel\Wafu\Core\Decision;
 use Bespredel\Wafu\Core\Kernel;
+use Bespredel\Wafu\Http\RequestBody;
 use Closure;
 use Illuminate\Http\Request;
 use Psr\Log\LoggerInterface;
@@ -84,10 +85,17 @@ final class WafuMiddleware
 
         $only = $this->normalizeModules($modules);
 
+        $body = RequestBody::build(
+            $request->request->all(),
+            $request->getContent(),
+            $request->headers->get('Content-Type'),
+            RequestBody::collectFileNames($request->files->all())
+        );
+
         $result = $this->kernel->handleWithContext(
             $request->server->all(),
             $request->query->all(),
-            $request->request->all(),
+            $body,
             $request->cookies->all(),
             $headers,
             [ContextKeys::LOGGER => $this->logger],
