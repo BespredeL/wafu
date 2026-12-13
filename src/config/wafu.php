@@ -78,6 +78,28 @@ return [
         'pcre_depth_limit' => 1000,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Access log
+    |--------------------------------------------------------------------------
+    |
+    | Nothing is written until a protection module matches.
+    | That client is then recorded, including later requests that pass the filters.
+    |
+    | enabled          — false until you want the journal. Stays local.
+    | track_seconds    — how long to keep recording the client after a match.
+    | path             — null writes requests.jsonl in a private temp directory.
+    | max_file_bytes   — stop appending after this size (rotate the file yourself).
+    | max_value_bytes  — truncate each stored string. Secrets are redacted first.
+    */
+    'access_log'              => [
+        'enabled'         => false,
+        'track_seconds'   => 3600,
+        'path'            => null,
+        'max_file_bytes'  => 10485760,
+        'max_value_bytes' => 2048,
+    ],
+
     /* ---------------------------------------------------------------------
      | Pipeline (execution order)
      | ---------------------------------------------------------------------

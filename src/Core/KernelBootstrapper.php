@@ -30,6 +30,7 @@ final class KernelBootstrapper
         'trust_forwarded_headers',
         'remote_rules',
         'inspection',
+        'access_log',
     ];
 
     /**

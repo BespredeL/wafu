@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Core;
 
+use Bespredel\Wafu\Audit\RequestAudit;
 use Bespredel\Wafu\Registry\ActionRegistry;
 use Bespredel\Wafu\Registry\ModuleRegistry;
 use Bespredel\Wafu\Registry\PatternRegistry;
@@ -53,6 +54,13 @@ final class Kernel
     private InspectionLimits $limits;
 
     /**
+     * Attacker journal. Off until access_log.enabled. A module match starts recording that client.
+     *
+     * @var RequestAudit
+     */
+    private RequestAudit $audit;
+
+    /**
      * Constructor.
      *
      * @param array|string $configPath Path to configuration file or array
@@ -72,6 +80,7 @@ final class Kernel
         $this->moduleRegistry = $boot['moduleRegistry'];
         $this->engine = $boot['engine'];
         $this->limits = InspectionLimits::fromArray($this->config['inspection'] ?? []);
+        $this->audit = RequestAudit::fromConfig($this->config);
     }
 
     /**
@@ -128,9 +137,13 @@ final class Kernel
     ): array
     {
         if (!($this->config['enabled'] ?? true)) {
+            $context = new Context($server, $query, $body, $cookies, $headers, [], false, $attributes, $this->limits);
+            $decision = Decision::allow();
+            $this->audit->record($context, $decision, 'request');
+
             return [
-                'decision' => Decision::allow(),
-                'context'  => new Context($server, $query, $body, $cookies, $headers, [], false, $attributes, $this->limits),
+                'decision' => $decision,
+                'context'  => $context,
             ];
         }
 
@@ -150,6 +163,7 @@ final class Kernel
         );
 
         $decision = $this->engine->run($context, $only);
+        $this->audit->record($context, $decision, 'request');
 
         return ['decision' => $decision, 'context' => $context];
     }
@@ -173,7 +187,10 @@ final class Kernel
             return Decision::allow();
         }
 
-        return $this->engine->run($context, $only);
+        $decision = $this->engine->run($context, $only);
+        $this->audit->record($context, $decision, 'response');
+
+        return $decision;
     }
 
     /**

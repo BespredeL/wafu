@@ -217,6 +217,27 @@ final class KernelBootstrapperTest extends TestCase
         self::assertArrayNotHasKey('custom_loader', $result);
     }
 
+    public function testRemoteCannotOverrideAccessLog(): void
+    {
+        $local = $this->getLocalConfig();
+        $local['access_log'] = [
+            'enabled' => true,
+            'path'    => '/var/log/wafu/requests.jsonl',
+        ];
+
+        $remote = [
+            'access_log' => [
+                'enabled' => false,
+                'path'    => '/tmp/attacker.jsonl',
+            ],
+        ];
+
+        $result = $this->merge($local, $remote);
+
+        self::assertTrue($result['access_log']['enabled']);
+        self::assertSame('/var/log/wafu/requests.jsonl', $result['access_log']['path']);
+    }
+
     public function testRemoteCannotEmptyPipelineOrPatterns(): void
     {
         $local = $this->getLocalConfig('remote_wins');

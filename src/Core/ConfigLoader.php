@@ -68,6 +68,13 @@ final class ConfigLoader
             'patterns'   => [],
             'actions'    => [],
             'inspection' => InspectionLimits::defaults()->toArray(),
+            'access_log' => [
+                'enabled'         => false,
+                'path'            => null,
+                'track_seconds'   => 3600,
+                'max_file_bytes'  => 10485760,
+                'max_value_bytes' => 2048,
+            ],
         ];
 
         $config = array_replace_recursive($defaults, $config);

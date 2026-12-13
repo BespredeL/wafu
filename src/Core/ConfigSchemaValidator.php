@@ -55,6 +55,7 @@ final class ConfigSchemaValidator
         }
 
         InspectionLimits::fromArray($inspection);
+        self::validateAccessLog($config['access_log'] ?? []);
 
         foreach ($config['pipeline'] as $moduleName) {
             if (!isset($config['modules'][$moduleName])) {
@@ -78,6 +79,60 @@ final class ConfigSchemaValidator
             if (!class_exists($action['class'])) {
                 throw new RuntimeException("Action class '{$action['class']}' for '{$name}' does not exist");
             }
+        }
+    }
+
+    /**
+     * @param mixed $accessLog
+     *
+     * @return void
+     */
+    private static function validateAccessLog(mixed $accessLog): void
+    {
+        if (!is_array($accessLog)) {
+            throw new RuntimeException('Config key "access_log" must be an array');
+        }
+
+        if (array_key_exists('enabled', $accessLog) && !is_bool($accessLog['enabled'])) {
+            throw new RuntimeException('Config key "access_log.enabled" must be boolean');
+        }
+
+        self::validateAccessLogInt($accessLog, 'track_seconds', 1, 604800);
+        self::validateAccessLogInt($accessLog, 'max_file_bytes', 1024, 104857600);
+        self::validateAccessLogInt($accessLog, 'max_value_bytes', 32, 65536);
+
+        if (!array_key_exists('path', $accessLog) || $accessLog['path'] === null) {
+            return;
+        }
+
+        $path = $accessLog['path'];
+        if (!is_string($path) || $path === '' || str_contains($path, "\0")) {
+            throw new RuntimeException('Config key "access_log.path" must be a file path or null');
+        }
+
+        $name = basename($path);
+        if ($name === '' || $name === '.' || $name === '..') {
+            throw new RuntimeException('Config key "access_log.path" must name a file');
+        }
+    }
+
+    /**
+     * @param array  $accessLog
+     * @param string $key
+     * @param int    $min
+     * @param int    $max
+     *
+     * @return void
+     */
+    private static function validateAccessLogInt(array $accessLog, string $key, int $min, int $max): void
+    {
+        if (!array_key_exists($key, $accessLog)) {
+            return;
+        }
+
+        $value = $accessLog[$key];
+        if (!is_int($value) || $value < $min || $value > $max) {
+            throw new RuntimeException("Config key \"access_log.{$key}\" must be between {$min} and {$max}");
         }
     }
 }
