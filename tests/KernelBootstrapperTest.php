@@ -213,6 +213,25 @@ final class KernelBootstrapperTest extends TestCase
         self::assertArrayNotHasKey('custom_loader', $result);
     }
 
+    public function testRemoteCannotEmptyPipelineOrPatterns(): void
+    {
+        $local = $this->getLocalConfig('remote_wins');
+
+        $remote = [
+            'pipeline' => [],
+            'patterns' => [
+                'sql_keywords' => [],
+            ],
+            'modules'  => [],
+        ];
+
+        $result = $this->merge($local, $remote);
+
+        self::assertSame(['ip_blocklist', 'rate_limit'], $result['pipeline']);
+        self::assertSame(['/SELECT/i'], $result['patterns']['sql_keywords']);
+        self::assertArrayHasKey('rate_limit', $result['modules']);
+    }
+
     public function testInvalidMergeStrategyDefaultsToRemoteWins(): void
     {
         $local = $this->getLocalConfig('invalid_strategy');

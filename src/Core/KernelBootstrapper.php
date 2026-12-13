@@ -123,6 +123,11 @@ final class KernelBootstrapper
 
             $remoteSection = $remote[$section];
 
+            // An empty remote section must not switch the WAF off.
+            if ($remoteSection === [] && $localSection !== []) {
+                continue;
+            }
+
             // Do not allow remote rules to introduce arbitrary modules/actions.
             if (in_array($section, ['actions', 'modules'], true)) {
                 $remoteSection = array_intersect_key($remoteSection, $localSection);
@@ -175,7 +180,11 @@ final class KernelBootstrapper
     private function mergeValues(array $local, array $remote, string $strategy): array
     {
         if (array_is_list($local) || array_is_list($remote)) {
-            return $strategy === 'remote_wins' ? $remote : $local;
+            if ($strategy !== 'remote_wins' || $remote === []) {
+                return $local;
+            }
+
+            return $remote;
         }
 
         $result = $local;
