@@ -383,6 +383,22 @@ final class Context
     }
 
     /**
+     * Validate a standalone string inspection target.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    public function inspectString(string $value): string
+    {
+        if (strlen($value) > 1048576) {
+            $this->markInspectionIncomplete('Maximum input value size exceeded');
+        }
+
+        return $value;
+    }
+
+    /**
      * Resolve client IP address.
      *
      * @param array $server

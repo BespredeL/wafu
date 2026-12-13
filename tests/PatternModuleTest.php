@@ -59,10 +59,7 @@ final class PatternModuleTest extends TestCase
                 ['comment' => $text]
             );
 
-            self::assertFalse(
-                $decision->isBlocked(),
-                sprintf('Legitimate phrase "%s" should not be blocked', $text)
-            );
+            self::assertFalse($decision->isBlocked(), sprintf('Legitimate phrase "%s" should not be blocked', $text));
         }
     }
 
@@ -93,10 +90,7 @@ final class PatternModuleTest extends TestCase
             ['q' => $payload]
         );
 
-        self::assertTrue(
-            $decision->isBlocked(),
-            'Attack beyond the previous inspection limit must be detected'
-        );
+        self::assertTrue($decision->isBlocked(), 'Attack beyond the previous inspection limit must be detected');
     }
 
     public function testAttackAtEndOfVeryLongValueIsDetected(): void
@@ -110,10 +104,52 @@ final class PatternModuleTest extends TestCase
             ['q' => $payload]
         );
 
-        self::assertTrue(
-            $decision->isBlocked(),
-            'Attack at the end of a very long value must be detected'
-        );
+        self::assertTrue($decision->isBlocked(), 'Attack at the end of a very long value must be detected');
     }
 
+    public function testOversizedUriCausesFailClosedDecision(): void
+    {
+        $uri = '/' . str_repeat('a', 1048576);
+
+        $decision = $this->kernel->handle(
+            [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI'    => $uri,
+            ]
+        );
+
+        self::assertTrue($decision->isBlocked(), 'Oversized URI must cause a fail-closed decision');
+    }
+
+    public function testNormalUriDoesNotCauseFalsePositive(): void
+    {
+        $decision = $this->kernel->handle(
+            [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI'    => '/products/search?page=1',
+            ]
+        );
+
+        self::assertFalse($decision->isBlocked(), 'Normal URI must not be blocked');
+    }
+
+    public function testNormalHeadersDoNotCauseFalsePositive(): void
+    {
+        $decision = $this->kernel->handle(
+            [
+                'REQUEST_METHOD' => 'GET',
+                'REQUEST_URI'    => '/',
+            ],
+            [],
+            [],
+            [],
+            [
+                'User-Agent'      => 'Mozilla/5.0',
+                'Accept'          => 'text/html,application/json',
+                'Accept-Language' => 'ru-RU,ru;q=0.9',
+            ]
+        );
+
+        self::assertFalse($decision->isBlocked(), 'Normal HTTP headers must not be blocked');
+    }
 }

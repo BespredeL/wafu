@@ -108,21 +108,21 @@ trait ModuleHelperTrait
                 case 'headers':
                     foreach (array_values($context->getHeaders()) as $value) {
                         if (is_scalar($value) || $value === null) {
-                            $values[] = $value === null ? '' : (string)$value;
+                            $values[] = $context->inspectString($value === null ? '' : (string)$value);
                         }
                     }
                     break;
 
                 case 'uri':
-                    $values[] = $context->getUri();
+                    $values[] = $context->inspectString($context->getUri());
                     break;
 
                 case 'method':
-                    $values[] = $context->getMethod();
+                    $values[] = $context->inspectString($context->getMethod());
                     break;
 
                 case 'ip':
-                    $values[] = $context->getIp();
+                    $values[] = $context->inspectString($context->getIp());
                     break;
             }
         }
