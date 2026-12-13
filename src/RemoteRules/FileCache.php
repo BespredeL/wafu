@@ -4,17 +4,42 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\RemoteRules;
 
+use JsonException;
+use RuntimeException;
+
 final class FileCache
 {
     /**
+     * Default maximum size of the cache in bytes.
+     *
+     * @var int
+     */
+    private const DEFAULT_MAX_BYTES = 10485760; // 10 MB
+
+    /**
      * @param string $dir
      * @param string $fileName
+     * @param int    $maxBytes
      */
     public function __construct(
         private string $dir,
-        private string $fileName = 'ruleset.json'
+        private string $fileName = 'ruleset.json',
+        private int    $maxBytes = self::DEFAULT_MAX_BYTES
     )
     {
+        if ($this->maxBytes < 1) {
+            throw new RuntimeException('Cache maximum size must be positive');
+        }
+
+        if (
+            $this->fileName === ''
+            || $this->fileName === '.'
+            || $this->fileName === '..'
+            || basename($this->fileName) !== $this->fileName
+            || str_contains($this->fileName, "\0")
+        ) {
+            throw new RuntimeException('Invalid cache filename');
+        }
     }
 
     /**
@@ -24,25 +49,9 @@ final class FileCache
      */
     public function path(): string
     {
-        $dir = rtrim($this->dir, DIRECTORY_SEPARATOR);
-        $fileName = basename($this->fileName); // Remove any directory components
+        $realDir = $this->resolveDirectory();
 
-        if (preg_match('/[\/\\\\]/', $fileName) !== 0) {
-            throw new \RuntimeException('Invalid cache filename: path traversal detected');
-        }
-
-        $realDir = realpath($dir);
-        if ($realDir === false) {
-            throw new \RuntimeException("Cache directory does not exist: {$dir}");
-        }
-
-        $path = $dir . DIRECTORY_SEPARATOR . $fileName;
-        $realPath = realpath(dirname($path));
-        if ($realPath === false || $realPath !== $realDir) {
-            throw new \RuntimeException('Cache file path validation failed: path traversal detected');
-        }
-
-        return $path;
+        return $realDir . DIRECTORY_SEPARATOR . $this->fileName;
     }
 
     /**
@@ -57,8 +66,12 @@ final class FileCache
         }
 
         try {
-            return is_file($this->path());
-        } catch (\RuntimeException) {
+            return $this->withLock(LOCK_SH, function (): bool {
+                $path = $this->path();
+                return !is_link($path) && is_file($path);
+            });
+        }
+        catch (RuntimeException) {
             return false;
         }
     }
@@ -75,23 +88,43 @@ final class FileCache
         }
 
         try {
-            $path = $this->path();
-        } catch (\RuntimeException) {
+            return $this->withLock(LOCK_SH, function (): ?array {
+                $path = $this->path();
+                if (is_link($path) || !is_file($path)) {
+                    return null;
+                }
+
+                $handle = @fopen($path, 'rb');
+                if ($handle === false) {
+                    return null;
+                }
+
+                try {
+                    $stat = fstat($handle);
+
+                    if (!is_array($stat) || !isset($stat['size']) || $stat['size'] < 1 || $stat['size'] > $this->maxBytes) {
+                        return null;
+                    }
+
+                    // Read at most maxBytes + 1 to detect growth.
+                    $raw = stream_get_contents($handle, $this->maxBytes + 1);
+
+                    if ($raw === false || $raw === '' || strlen($raw) > $this->maxBytes) {
+                        return null;
+                    }
+
+                    $data = json_decode($raw, true);
+
+                    return is_array($data) ? $data : null;
+                }
+                finally {
+                    fclose($handle);
+                }
+            });
+        }
+        catch (RuntimeException) {
             return null;
         }
-
-        if (!is_file($path)) {
-            return null;
-        }
-
-        $raw = @file_get_contents($path);
-        if ($raw === false || $raw === '') {
-            return null;
-        }
-
-        $data = json_decode($raw, true);
-
-        return is_array($data) ? $data : null;
     }
 
     /**
@@ -105,50 +138,124 @@ final class FileCache
      */
     public function write(array $payload): void
     {
-        $realDir = realpath($this->dir);
-        if ($realDir === false) {
-            if (!is_dir($this->dir)) {
-                if (!mkdir($concurrentDirectory = $this->dir, 0750, true) && !is_dir($concurrentDirectory)) {
-                    throw new \RuntimeException(sprintf('Directory "%s" was not created', $concurrentDirectory));
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (strlen($json) > $this->maxBytes) {
+            throw new RuntimeException('Cache payload exceeds maximum size');
+        }
+
+        try {
+            $this->withLock(LOCK_EX, function () use ($json): void {
+                $path = $this->path();
+                if (is_link($path)) {
+                    throw new RuntimeException('Cache file must not be a symbolic link');
                 }
 
-                $realDir = realpath($this->dir);
-                if ($realDir === false) {
-                    throw new \RuntimeException('Failed to resolve cache directory path');
+                $tmp = $path . '.' . bin2hex(random_bytes(16)) . '.tmp';
+                $handle = @fopen($tmp, 'x+b');
+                if ($handle === false) {
+                    throw new RuntimeException('Failed to create temporary cache file');
                 }
-            } else {
-                throw new \RuntimeException('Cache directory exists but cannot be resolved');
+
+                try {
+                    @chmod($tmp, 0600);
+
+                    $length = strlen($json);
+                    $offset = 0;
+                    while ($offset < $length) {
+                        $written = fwrite($handle, substr($json, $offset));
+                        if ($written === false || $written === 0) {
+                            throw new RuntimeException('Failed to write cache file');
+                        }
+
+                        $offset += $written;
+                    }
+
+                    if (!fflush($handle)) {
+                        throw new RuntimeException('Failed to flush cache file');
+                    }
+                }
+                catch (\Throwable $exception) {
+                    fclose($handle);
+                    @unlink($tmp);
+                    throw $exception;
+                }
+
+                fclose($handle);
+
+                if (!@rename($tmp, $path)) {
+                    @unlink($tmp);
+                    throw new RuntimeException('Failed to replace cache file');
+                }
+
+                @chmod($path, 0600);
+            });
+        }
+        catch (JsonException $exception) {
+            throw new RuntimeException('Failed to encode cache payload', 0, $exception);
+        }
+    }
+
+    /**
+     * Execute an operation under a cache lock.
+     *
+     * @param int      $operation Lock operation (LOCK_SH or LOCK_EX).
+     * @param callable $callback  Callback to execute under lock.
+     *
+     * @return mixed
+     *
+     * @throws RuntimeException
+     */
+    private function withLock(int $operation, callable $callback): mixed
+    {
+        $realDir = $this->resolveDirectory();
+        $lockPath = $realDir . DIRECTORY_SEPARATOR . '.wafu-cache.lock';
+        if (is_link($lockPath)) {
+            throw new RuntimeException('Cache lock must not be a symbolic link');
+        }
+
+        $lock = @fopen($lockPath, 'c+b');
+        if ($lock === false) {
+            throw new RuntimeException('Unable to open cache lock');
+        }
+
+        try {
+            if (!flock($lock, $operation)) {
+                throw new RuntimeException('Unable to acquire cache lock');
             }
+
+            // Revalidate after acquiring the lock.
+            if (is_link($lockPath) || realpath($this->dir) !== $realDir) {
+                throw new RuntimeException('Cache directory changed during operation');
+            }
+
+            return $callback();
+        }
+        finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Resolve and validate the cache directory.
+     *
+     * @return string Resolved and validated cache directory path.
+     *
+     * @throws RuntimeException
+     */
+    private function resolveDirectory(): string
+    {
+        if (!is_dir($this->dir) || is_link($this->dir)) {
+            throw new RuntimeException('Invalid cache directory');
         }
 
-        $path = $this->path();
+        $realDir = realpath($this->dir);
 
-        $realPath = realpath(dirname($path));
-        if ($realPath === false || $realPath !== $realDir) {
-            throw new \RuntimeException('Cache file path validation failed: path traversal detected');
+        if ($realDir === false || !is_dir($realDir)) {
+            throw new RuntimeException('Unable to resolve cache directory');
         }
 
-        $tmp = $path . '.tmp';
-        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        if ($json === false) {
-            throw new \RuntimeException('Failed to encode cache payload to JSON');
-        }
-
-        $written = @file_put_contents($tmp, $json, LOCK_EX);
-        if ($written === false || $written !== strlen($json)) {
-            @unlink($tmp);
-            throw new \RuntimeException('Failed to write cache file');
-        }
-
-        @chmod($tmp, 0640);
-
-        if (!@rename($tmp, $path)) {
-            @unlink($tmp);
-            throw new \RuntimeException('Failed to rename cache file');
-        }
-
-        @chmod($path, 0640);
+        return $realDir;
     }
 
     /**
@@ -162,10 +269,6 @@ final class FileCache
      */
     public function isFresh(int $now, int $fetchedAt, int $ttl): bool
     {
-        if ($ttl <= 0) {
-            return false;
-        }
-
-        return ($now - $fetchedAt) < $ttl;
+        return $ttl > 0 && ($now - $fetchedAt) < $ttl;
     }
 }
