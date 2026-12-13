@@ -60,6 +60,22 @@ final class HeaderModule implements ModuleInterface
                 continue;
             }
 
+            // Enforce inspection limits before running regex patterns.
+            $value = $context->inspectString($value);
+
+            $inspectionError = $context->getInspectionIncompleteReason();
+            if ($inspectionError !== null) {
+                $matchData = [
+                    'module'           => self::class,
+                    'header'           => $headerName,
+                    'inspection_error' => $inspectionError,
+                ];
+
+                $context->setAttribute(ContextKeys::MATCH, $matchData);
+
+                return $this->createDecision($context, $this->onMatch, 'Request inspection incomplete', $matchData);
+            }
+
             foreach ($this->compiledPatterns as $pattern) {
                 if (preg_match($pattern, $value) === 1) {
                     $matchData = [
@@ -68,6 +84,7 @@ final class HeaderModule implements ModuleInterface
                         'pattern' => $pattern,
                         'value'   => $this->truncate($value, 512),
                     ];
+
                     $context->setAttribute(ContextKeys::MATCH, $matchData);
 
                     return $this->createDecision($context, $this->onMatch, $this->reason, $matchData);
