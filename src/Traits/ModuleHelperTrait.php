@@ -29,6 +29,7 @@ trait ModuleHelperTrait
     ): Decision
     {
         $resp = $context->getAttribute(ContextKeys::RESPONSE);
+
         if (is_array($resp) && isset($resp['status'])) {
             return Decision::blockWithResponse(
                 $action,
@@ -79,27 +80,93 @@ trait ModuleHelperTrait
      */
     protected function flatten(array $data, bool $includeKeys = true): array
     {
-        $result = [];
+        $maxDepth = 32;
+        $maxItems = 10000;
+        $maxValueLength = 8192;
 
-        $walk = static function ($value, $key) use (&$result, &$walk, $includeKeys) {
+        $result = [];
+        $stack = [];
+
+        $processed = 0;
+        $scheduled = 0;
+
+        // Reverse insertion preserves the original iteration order.
+        foreach (array_reverse($data, true) as $key => $value) {
+            if ($scheduled >= $maxItems) {
+                break;
+            }
+
+            $stack[] = [$value, $key, 1];
+            $scheduled++;
+        }
+
+        while ($stack !== []) {
+            if ($processed >= $maxItems) {
+                break;
+            }
+
+            $item = array_pop($stack);
+            if (!is_array($item) || count($item) !== 3) {
+                continue;
+            }
+
+            [$value, $key, $depth] = $item;
+
+            $processed++;
+
             if ($includeKeys && is_string($key) && $key !== '' && !is_numeric($key)) {
-                $result[] = $key;
+                $result[] = $this->limitFlattenValue($key, $maxValueLength);
             }
 
             if (is_array($value)) {
-                foreach ($value as $k => $v) {
-                    $walk($v, $k);
+                if ($depth >= $maxDepth) {
+                    continue;
                 }
-            } else {
-                $result[] = (string)$value;
-            }
-        };
 
-        foreach ($data as $k => $v) {
-            $walk($v, $k);
+                foreach (array_reverse($value, true) as $childKey => $childValue) {
+                    if ($scheduled >= $maxItems) {
+                        break 2;
+                    }
+
+                    $stack[] = [
+                        $childValue,
+                        $childKey,
+                        $depth + 1,
+                    ];
+
+                    $scheduled++;
+                }
+
+                continue;
+            }
+
+            if (is_scalar($value) || $value === null) {
+                $result[] = $this->limitFlattenValue(
+                    $value === null ? '' : (string)$value,
+                    $maxValueLength
+                );
+            }
         }
 
         return $result;
+    }
+
+    /**
+     * Limit the size of an individual inspected value.
+     *
+     * @param string $value     Value to limit.
+     * @param int    $maxLength Maximum length of the value.
+     *
+     * @return string Value limited to maximum length.
+     */
+
+    private function limitFlattenValue(string $value, int $maxLength): string
+    {
+        if (strlen($value) <= $maxLength) {
+            return $value;
+        }
+
+        return substr($value, 0, $maxLength);
     }
 
     /**
@@ -117,37 +184,49 @@ trait ModuleHelperTrait
         }
 
         $values = [];
+        $maxValueLength = 8192;
 
-        foreach ($targets as $t) {
-            switch ($t) {
+        foreach ($targets as $target) {
+            switch ($target) {
                 case 'query':
                     foreach ($this->flatten($context->getQuery(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
+
                 case 'body':
                     foreach ($this->flatten($context->getBody(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
+
                 case 'cookies':
                     foreach ($this->flatten($context->getCookies(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
+
                 case 'headers':
                     foreach (array_values($context->getHeaders()) as $value) {
-                        $values[] = (string)$value;
+                        if (is_scalar($value) || $value === null) {
+                            $values[] = $this->limitFlattenValue(
+                                $value === null ? '' : (string)$value,
+                                $maxValueLength
+                            );
+                        }
                     }
                     break;
+
                 case 'uri':
-                    $values[] = $context->getUri();
+                    $values[] = $this->limitFlattenValue($context->getUri(), $maxValueLength);
                     break;
+
                 case 'method':
-                    $values[] = $context->getMethod();
+                    $values[] = $this->limitFlattenValue($context->getMethod(), $maxValueLength);
                     break;
+
                 case 'ip':
-                    $values[] = $context->getIp();
+                    $values[] = $this->limitFlattenValue($context->getIp(), $maxValueLength);
                     break;
             }
         }
