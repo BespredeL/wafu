@@ -89,19 +89,19 @@ trait ModuleHelperTrait
         foreach ($targets as $target) {
             switch ($target) {
                 case 'query':
-                    foreach ($context->flattenValues($context->getQuery(), true) as $value) {
+                    foreach ($context->flattenInput('query', $context->getQuery(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
 
                 case 'body':
-                    foreach ($context->flattenValues($context->getBody(), true) as $value) {
+                    foreach ($context->flattenInput('body', $context->getBody(), true) as $value) {
                         $values[] = $value;
                     }
                     break;
 
                 case 'cookies':
-                    foreach ($context->flattenValues($context->getCookies(), true) as $value) {
+                    foreach ($context->flattenInput('cookies', $context->getCookies(), true) as $value) {
                         $values[] = $value;
                     }
                     break;

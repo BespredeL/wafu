@@ -46,6 +46,31 @@ final class RequestBodyTest extends TestCase
         self::assertArrayNotHasKey('_raw', $body);
     }
 
+    public function testFormBodyDoesNotNeedTheRawBytes(): void
+    {
+        $names = ['../etc/passwd'];
+        $withRaw = RequestBody::build(
+            ['title' => 'photo'],
+            'raw-file-bytes',
+            'multipart/form-data; boundary=abc',
+            $names
+        );
+        $withoutRaw = RequestBody::build(
+            ['title' => 'photo'],
+            '',
+            'multipart/form-data; boundary=abc',
+            $names
+        );
+
+        self::assertSame($withRaw, $withoutRaw);
+        self::assertSame('photo', $withoutRaw['title']);
+        self::assertSame($names, $withoutRaw['_files']);
+        self::assertFalse(RequestBody::shouldReadRaw('multipart/form-data; boundary=abc'));
+        self::assertFalse(RequestBody::shouldReadRaw('application/x-www-form-urlencoded'));
+        self::assertTrue(RequestBody::shouldReadRaw('application/json'));
+        self::assertTrue(RequestBody::shouldReadRaw(null));
+    }
+
     public function testDecodedJsonAttackIsBlockedByKernel(): void
     {
         $kernel = new Kernel(__DIR__ . '/../src/config/wafu.php');

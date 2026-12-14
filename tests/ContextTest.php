@@ -127,4 +127,36 @@ final class ContextTest extends TestCase
             $context->getInspectionIncompleteReason()
         );
     }
+
+    public function testFlattenedSourceIsReused(): void
+    {
+        $context = new Context(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
+            ['q' => 'hello', 'nested' => ['a' => 'b']]
+        );
+
+        $first = $context->flattenInput('query', $context->getQuery(), true);
+        $second = $context->flattenInput('query', ['other' => 'ignored'], true);
+
+        self::assertSame($first, $second);
+        self::assertContains('hello', $first);
+        self::assertNotContains('ignored', $second);
+    }
+
+    public function testIncompleteFlattenIsReused(): void
+    {
+        $context = new Context(
+            ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'],
+            ['payload' => str_repeat('A', 1048577)]
+        );
+
+        $first = $context->flattenInput('query', $context->getQuery(), true);
+        $reason = $context->getInspectionIncompleteReason();
+        $second = $context->flattenInput('query', ['safe' => 'x'], true);
+
+        self::assertSame('Maximum input value size exceeded', $reason);
+        self::assertSame($reason, $context->getInspectionIncompleteReason());
+        self::assertSame($first, $second);
+        self::assertNotContains('safe', $second);
+    }
 }

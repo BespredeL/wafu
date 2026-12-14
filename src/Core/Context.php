@@ -70,6 +70,13 @@ final class Context
     private ?array $cachedFlattenedPayload = null;
 
     /**
+     * Flattened query, body, and cookies, keyed by source and whether keys are included.
+     *
+     * @var array<string, array>
+     */
+    private array $flattenedSources = [];
+
+    /**
      * Cached payload
      *
      * @var array|null
@@ -250,8 +257,8 @@ final class Context
         }
 
         $result = [];
-        foreach ([$this->query, $this->body, $this->cookies] as $source) {
-            foreach ($this->flattenValues($source, $includeKeys) as $value) {
+        foreach (['query' => $this->query, 'body' => $this->body, 'cookies' => $this->cookies] as $name => $source) {
+            foreach ($this->flattenInput($name, $source, $includeKeys) as $value) {
                 $result[] = $value;
             }
 
@@ -265,6 +272,27 @@ final class Context
         }
 
         return $result;
+    }
+
+    /**
+     * Flatten one request source once per request.
+     *
+     * Later modules reuse the list, including when inspection already failed closed.
+     *
+     * @param string $source      query, body, or cookies.
+     * @param array  $data
+     * @param bool   $includeKeys
+     *
+     * @return array
+     */
+    public function flattenInput(string $source, array $data, bool $includeKeys = true): array
+    {
+        $key = $source . ($includeKeys ? ':keys' : ':values');
+        if (array_key_exists($key, $this->flattenedSources)) {
+            return $this->flattenedSources[$key];
+        }
+
+        return $this->flattenedSources[$key] = $this->flattenValues($data, $includeKeys);
     }
 
     /**

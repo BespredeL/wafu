@@ -14,6 +14,18 @@ use Bespredel\Wafu\Core\InspectionLimits;
 final class RequestBody
 {
     /**
+     * Form and multipart bodies are already parsed. Their raw bytes are not inspected.
+     *
+     * @param string|null $contentType
+     *
+     * @return bool
+     */
+    public static function shouldReadRaw(?string $contentType): bool
+    {
+        return !self::isForm(self::mediaType($contentType));
+    }
+
+    /**
      * Merge form fields with a raw body and upload filenames.
      *
      * JSON objects and lists are decoded (depth 32) and merged in.
