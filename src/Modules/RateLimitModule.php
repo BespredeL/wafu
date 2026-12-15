@@ -36,16 +36,16 @@ final class RateLimitModule implements ModuleInterface
     private SlidingWindowCounter $counter;
 
     /**
-     * Constructor.
+     * Rate limit module constructor.
      *
-     * @param int                  $limit
-     * @param int                  $interval
-     * @param ActionInterface|null $onExceed
-     * @param string               $keyBy
-     * @param string               $reason
-     * @param string|null          $storageDir
-     * @param int                  $gcProbability
-     * @param int                  $ttlMultiplier
+     * @param int                  $limit         Max requests within interval
+     * @param int                  $interval      Seconds window
+     * @param ActionInterface|null $onExceed      On exceed action (allow, block, challenge)
+     * @param string               $keyBy         Key by (ip|ip+uri)
+     * @param string               $reason        Reason (rate limit exceeded)
+     * @param string|null          $storageDir    Optional storage directory
+     * @param int                  $gcProbability 1/N requests triggers GC (e.g. 100 => 1%)
+     * @param int                  $ttlMultiplier TTL = interval * ttlMultiplier
      */
     public function __construct(
         private int              $limit = 100,
@@ -67,9 +67,9 @@ final class RateLimitModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {
@@ -107,9 +107,9 @@ final class RateLimitModule implements ModuleInterface
     /**
      * Build key based on context.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return string
+     * @return string Key
      */
     private function buildKey(Context $context): string
     {

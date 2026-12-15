@@ -19,7 +19,9 @@ interface ActionInterface
      *  - write log
      *  - initiate challenge
      *
-     * @param Context $context
+     * @param Context $context Context instance
+     *
+     * @return void Execute WAFU action
      */
     public function execute(Context $context): void;
 }

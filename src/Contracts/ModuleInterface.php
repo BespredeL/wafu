@@ -18,9 +18,9 @@ interface ModuleInterface
      *  - Decision::action(...) => perform an action without blocking
      *  - Decision::block(...)  => block request
      *
-     * @param Context $context
+     * @param Context $context Context instance
      *
-     * @return Decision|null
+     * @return Decision|null Decision instance
      */
     public function handle(Context $context): ?Decision;
 }

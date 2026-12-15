@@ -12,6 +12,8 @@ final class KernelBootstrapper
 {
     /**
      * Sections that may be updated by a signed remote ruleset.
+     *
+     * @var string[]
      */
     private const REMOTE_ALLOWED_SECTIONS = [
         'pipeline',
@@ -22,6 +24,8 @@ final class KernelBootstrapper
 
     /**
      * Configuration keys that must always remain local.
+     *
+     * @var string[]
      */
     private const LOCAL_ONLY_KEYS = [
         'enabled',
@@ -39,7 +43,7 @@ final class KernelBootstrapper
      * @param array      $localConfig  Local configuration
      * @param array|null $remoteConfig Remote configuration
      *
-     * @return array
+     * @return array Bootstrapper result
      */
     public function bootstrap(array $localConfig, ?array $remoteConfig): array
     {
@@ -78,7 +82,7 @@ final class KernelBootstrapper
      *
      * @param array $config Configuration array
      *
-     * @return string
+     * @return string Mode of operation
      */
     private function resolveMode(array $config): string
     {
@@ -100,7 +104,7 @@ final class KernelBootstrapper
      * @param array      $local  Local configuration
      * @param array|null $remote Remote configuration
      *
-     * @return array
+     * @return array Merged configuration
      */
     private function mergeConfigs(array $local, ?array $remote): array
     {
@@ -182,7 +186,7 @@ final class KernelBootstrapper
      * @param array  $remote   Remote values
      * @param string $strategy Merge strategy
      *
-     * @return array
+     * @return array Merged values
      */
     private function mergeValues(array $local, array $remote, string $strategy): array
     {

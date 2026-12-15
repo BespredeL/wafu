@@ -61,7 +61,7 @@ final class Kernel
     private RequestAudit $audit;
 
     /**
-     * Constructor.
+     * Kernel constructor.
      *
      * @param array|string $configPath Path to configuration file or array
      *
@@ -86,15 +86,15 @@ final class Kernel
     /**
      * Handle request.
      *
-     * @param array    $server
-     * @param array    $query
+     * @param array    $server     Server variables
+     * @param array    $query      Query parameters
      * @param array    $body       Parsed body. Use RequestBody::build() so JSON, raw bodies, and upload names are included.
-     * @param array    $cookies
-     * @param array    $headers
+     * @param array    $cookies    Cookies
+     * @param array    $headers    HTTP headers
      * @param array    $attributes Initial context attributes (e.g. logger)
-     * @param string[] $only       If non-empty, run only these module names/aliases.
+     * @param string[] $only       If non-empty, run only these module names/aliases
      *
-     * @return Decision
+     * @return Decision WAFU decision
      *
      * @throws \ReflectionException
      */
@@ -114,11 +114,11 @@ final class Kernel
     /**
      * Handle request with context.
      *
-     * @param array    $server
-     * @param array    $query
-     * @param array    $body
-     * @param array    $cookies
-     * @param array    $headers
+     * @param array    $server     Server variables
+     * @param array    $query      Query parameters
+     * @param array    $body       Parsed body. Use RequestBody::build() so JSON, raw bodies, and upload names are included.
+     * @param array    $cookies    Cookies
+     * @param array    $headers    HTTP headers
      * @param array    $attributes Initial context attributes (e.g. logger)
      * @param string[] $only       If non-empty, run only these module names/aliases.
      *
@@ -171,11 +171,11 @@ final class Kernel
     /**
      * Record a response code into context and re-evaluate modules (e.g. for NotFoundAbuse).
      *
-     * @param Context  $context
-     * @param int      $statusCode
-     * @param string[] $only If non-empty, run only these module names/aliases.
+     * @param Context  $context    WAFU context
+     * @param int      $statusCode HTTP status code
+     * @param string[] $only       If non-empty, run only these module names/aliases
      *
-     * @return Decision
+     * @return Decision WAFU decision
      *
      * @throws \ReflectionException
      */
@@ -196,7 +196,7 @@ final class Kernel
     /**
      * Get configuration.
      *
-     * @return array
+     * @return array Configuration
      */
     public function getConfig(): array
     {
@@ -206,7 +206,7 @@ final class Kernel
     /**
      * Inspection bounds from the local config.
      *
-     * @return InspectionLimits
+     * @return InspectionLimits Inspection limits
      */
     public function getInspectionLimits(): InspectionLimits
     {
@@ -216,7 +216,7 @@ final class Kernel
     /**
      * Get engine.
      *
-     * @return Engine
+     * @return Engine Engine
      */
     public function getEngine(): Engine
     {

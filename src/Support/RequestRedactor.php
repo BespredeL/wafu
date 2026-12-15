@@ -10,7 +10,9 @@ namespace Bespredel\Wafu\Support;
 final class RequestRedactor
 {
     /**
-     * Headers whose values must never be written.
+     * Request redactor constructor.
+     *
+     * @param array $headers Headers whose values must never be written
      */
     private const SENSITIVE_HEADERS = [
         'authorization',
@@ -24,10 +26,14 @@ final class RequestRedactor
     ];
 
     /**
-     * @param array $headers
-     * @param int   $maxBytes
+     * Redact sensitive headers.
      *
-     * @return array
+     * @param array $headers  Headers to redact
+     * @param int   $maxBytes Maximum bytes to redact
+     *
+     * @return array Redacted headers
+     *
+     * @throws \RuntimeException If the headers are not scalar
      */
     public function headers(array $headers, int $maxBytes = 512): array
     {
@@ -46,11 +52,13 @@ final class RequestRedactor
     }
 
     /**
-     * @param mixed $value
-     * @param int   $maxBytes
-     * @param bool  $force
+     * Redact a value.
      *
-     * @return mixed
+     * @param mixed $value    Value to redact
+     * @param int   $maxBytes Maximum bytes to redact
+     * @param bool  $force    True if the value should be redacted, false otherwise
+     *
+     * @return mixed Redacted value
      */
     public function value(mixed $value, int $maxBytes = 512, bool $force = false): mixed
     {
@@ -62,9 +70,9 @@ final class RequestRedactor
             $redacted = [];
             foreach ($value as $key => $item) {
                 $sensitive = is_string($key) && preg_match(
-                    '/(?:pass(?:word)?|secret|token|authorization|api[_-]?key|cookie|session|phpsessid)/i',
-                    $key
-                ) === 1;
+                        '/(?:pass(?:word)?|secret|token|authorization|api[_-]?key|cookie|session|phpsessid)/i',
+                        $key
+                    ) === 1;
                 $redacted[$key] = $this->value($item, $maxBytes, $sensitive);
             }
 

@@ -13,11 +13,18 @@ use Psr\Log\LoggerInterface;
 
 final class LogAction implements ActionInterface, ReportSafeActionInterface
 {
+    /**
+     * Request redactor instance.
+     *
+     * @var RequestRedactor Request redactor instance
+     */
     private RequestRedactor $redactor;
 
     /**
-     * @param string $channel
-     * @param string $level
+     * LogAction constructor.
+     *
+     * @param string $channel Channel name
+     * @param string $level   Log level
      */
     public function __construct(
         private string $channel = 'wafu',
@@ -30,9 +37,11 @@ final class LogAction implements ActionInterface, ReportSafeActionInterface
     /**
      * Execute action.
      *
-     * @param Context $context
+     * @param Context $context Context instance
      *
-     * @return void
+     * @return void Log action
+     *
+     * @throws \Exception If level is invalid
      */
     public function execute(Context $context): void
     {

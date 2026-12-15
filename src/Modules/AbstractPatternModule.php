@@ -23,11 +23,12 @@ abstract class AbstractPatternModule implements ModuleInterface
     protected array $compiledPatterns = [];
 
     /**
+     * Abstract pattern module constructor.
      *
-     * @param array                $targets
-     * @param array                $patterns
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * @param array                $targets  Targets (query, body, headers, cookies)
+     * @param array                $patterns Patterns (regular expressions)
+     * @param ActionInterface|null $onMatch  On match action (allow, block, challenge)
+     * @param string               $reason   Reason (attack pattern matched)
      */
     public function __construct(
         protected array            $targets = ['query', 'body'],
@@ -46,9 +47,9 @@ abstract class AbstractPatternModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {
@@ -121,7 +122,7 @@ abstract class AbstractPatternModule implements ModuleInterface
      * Get default patterns for the module.
      * Override in child classes to provide module-specific patterns.
      *
-     * @return array
+     * @return array Default patterns
      */
     protected function getDefaultPatterns(): array
     {

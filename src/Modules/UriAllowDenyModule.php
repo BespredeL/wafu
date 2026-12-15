@@ -34,12 +34,12 @@ final class UriAllowDenyModule implements ModuleInterface
      * - if allow is set, and the uri does not match any allow => deny
      * - if deny is set, and the uri matches any deny => deny
      *
-     * @param array                $allowRegex  regex allowlist
-     * @param array                $denyRegex   regex denylist
-     * @param array                $allowPrefix allow prefixes (faster regex)
-     * @param array                $denyPrefix  deny prefixes
-     * @param ActionInterface|null $onDeny      action when denying
-     * @param string               $reason      reason
+     * @param array                $allowRegex  Regex allowlist
+     * @param array                $denyRegex   Regex denylist
+     * @param array                $allowPrefix Allow prefixes (faster regex)
+     * @param array                $denyPrefix  Deny prefixes
+     * @param ActionInterface|null $onDeny      On deny action (allow, block, challenge)
+     * @param string               $reason      Reason (URI is not allowed)
      */
     public function __construct(
         array                    $allowRegex = [],
@@ -57,9 +57,9 @@ final class UriAllowDenyModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {
@@ -133,12 +133,12 @@ final class UriAllowDenyModule implements ModuleInterface
     /**
      * Deny request.
      *
-     * @param Context $context
-     * @param string  $uri
-     * @param string  $type
-     * @param string  $rule
+     * @param Context $context WAFU context
+     * @param string  $uri     URI
+     * @param string  $type    Type (denyPrefix, denyRegex, allow, no-match)
+     * @param string  $rule    Rule (denyPrefix, denyRegex, allow, no-match)
      *
-     * @return Decision
+     * @return Decision Deny decision
      */
     private function deny(Context $context, string $uri, string $type, string $rule): Decision
     {
@@ -155,9 +155,9 @@ final class UriAllowDenyModule implements ModuleInterface
     /**
      * Apply PCRE execution limits to validated patterns.
      *
-     * @param string[] $patterns
+     * @param string[] $patterns Patterns
      *
-     * @return string[]
+     * @return string[] Limited patterns
      */
     private function limitPatterns(array $patterns): array
     {

@@ -29,7 +29,9 @@ final class ActionRegistry extends AbstractRegistry
     private array $instances = [];
 
     /**
-     * @param array $actionsConfig
+     * Action registry constructor.
+     *
+     * @param array $actionsConfig Actions config
      */
     public function __construct(array $actionsConfig)
     {
@@ -39,7 +41,14 @@ final class ActionRegistry extends AbstractRegistry
     /**
      * Get an action by name.
      *
-     * @throws \ReflectionException
+     * @param string $name Name of the action
+     *
+     * @return ActionInterface Action instance
+     *
+     * @throws \ReflectionException If the action class does not exist
+     * @throws \RuntimeException If the action is not defined in config
+     * @throws \RuntimeException If the action configuration is not an array
+     * @throws \RuntimeException If the action class does not implement ActionInterface
      */
     public function get(string $name): ActionInterface
     {

@@ -13,11 +13,11 @@ use Bespredel\Wafu\Core\Decision;
 final class MethodAllowlistModule implements ModuleInterface
 {
     /**
-     * Constructor.
+     * Method allowlist module constructor.
      *
      * @param array                $allow  HTTP methods allowed (GET,POST,...)
      * @param ActionInterface|null $onDeny action when method not allowed
-     * @param string               $reason reason
+     * @param string               $reason Reason (HTTP method not allowed)
      */
     public function __construct(
         private array            $allow = ['GET', 'POST', 'HEAD'],
@@ -31,9 +31,9 @@ final class MethodAllowlistModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {
@@ -60,7 +60,7 @@ final class MethodAllowlistModule implements ModuleInterface
      *
      * @param array $methods The methods to normalize
      *
-     * @return array
+     * @return array Normalized allowlist
      */
     private function normalizeAllowlist(array $methods): array
     {

@@ -9,10 +9,12 @@ use Bespredel\Wafu\Contracts\ActionInterface;
 final class RceModule extends AbstractPatternModule
 {
     /**
-     * @param array                $targets
-     * @param array                $patterns
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * Rce module constructor.
+     *
+     * @param array                $targets  Targets (query, body, cookies, headers, uri)
+     * @param array                $patterns Patterns (regular expressions)
+     * @param ActionInterface|null $onMatch  On match action (allow, block, challenge)
+     * @param string               $reason   Reason (RCE attempt detected)
      */
     public function __construct(
         array            $targets = ['query', 'body', 'cookies', 'headers', 'uri'],
@@ -27,7 +29,7 @@ final class RceModule extends AbstractPatternModule
     /**
      * Get default RCE patterns.
      *
-     * @return array
+     * @return array Default patterns
      */
     protected function getDefaultPatterns(): array
     {

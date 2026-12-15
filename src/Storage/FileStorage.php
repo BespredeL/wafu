@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bespredel\Wafu\Storage;
 
+use Random\RandomException;
 use RuntimeException;
 use Throwable;
 
@@ -21,12 +22,15 @@ final class FileStorage
     private int $lastCleanupAt = 0;
 
     /**
+     * File storage constructor.
      *
-     * @param string $storageDir
+     * @param string $storageDir       Storage directory
      * @param int    $gcProbability    1/N requests triggers GC (e.g. 100 => 1%)
      * @param int    $ttlMultiplier    ttl = interval * ttlMultiplier
      * @param int    $cleanupCooldown  Cleanup cooldown in seconds
      * @param int    $cleanupBatchSize Cleanup batch size
+     *
+     * @throws \RuntimeException If the storage cleanup configuration is invalid
      */
     public function __construct(
         private string $storageDir,
@@ -51,7 +55,10 @@ final class FileStorage
      *
      * @param string $name Short storage name, for example "wafu-rl".
      *
-     * @return string
+     * @return string Private temporary directory
+     *
+     * @throws \RuntimeException If the storage directory name is invalid
+     * @throws \RuntimeException If the application directory cannot be determined
      */
     public static function privateTempDir(string $name): string
     {
@@ -78,7 +85,9 @@ final class FileStorage
      *
      * @param string $key The key to read
      *
-     * @return array|null
+     * @return array|null Storage data
+     *
+     * @throws \RuntimeException
      */
     public function read(string $key): ?array
     {
@@ -153,8 +162,8 @@ final class FileStorage
      * The callback receives the current record or null when it does not exist.
      * It must return the complete new record.
      *
-     * @param string                  $key The key to update
-     * @param callable(?array): array $callback
+     * @param string                  $key      The key to update
+     * @param callable(?array): array $callback Callback to update the storage record
      *
      * @return array Updated record
      *
@@ -221,7 +230,9 @@ final class FileStorage
      *
      * @param int $interval The interval to cleanup
      *
-     * @return void
+     * @return void Cleanup expired entries
+     *
+     * @throws RandomException
      */
     public function cleanup(int $interval): void
     {
@@ -321,7 +332,7 @@ final class FileStorage
      *
      * @param string $key The key to get the file path for
      *
-     * @return string
+     * @return string File path for key
      */
     private function getFilePath(string $key): string
     {
@@ -334,7 +345,7 @@ final class FileStorage
     /**
      * Ensure storage directory exists and is writable.
      *
-     * @return void
+     * @return void Ensure storage directory exists and is writable
      *
      * @throws RuntimeException
      */
@@ -387,9 +398,9 @@ final class FileStorage
     /**
      * A parent may be the system temp directory or a private directory we own.
      *
-     * @param string $parent
+     * @param string $parent Parent directory
      *
-     * @return bool
+     * @return bool Is safe parent
      */
     private function isSafeParent(string $parent): bool
     {
@@ -421,9 +432,11 @@ final class FileStorage
     }
 
     /**
-     * @param string $path
+     * Check if path is owned by the current user.
      *
-     * @return bool
+     * @param string $path Path to check
+     *
+     * @return bool Is owned by current user
      */
     private function isOwnedByCurrentUser(string $path): bool
     {
@@ -442,9 +455,13 @@ final class FileStorage
     }
 
     /**
-     * @param string $path
+     * Assert that path does not contain a symbolic link.
      *
-     * @return void
+     * @param string $path Path to check
+     *
+     * @return void Assert that path does not contain a symbolic link
+     *
+     * @throws \RuntimeException If the path contains a symbolic link
      */
     private function assertNoSymlinkAncestors(string $path): void
     {
@@ -464,7 +481,9 @@ final class FileStorage
      * @param resource $fp      The file pointer
      * @param array    $payload The data to write
      *
-     * @return bool
+     * @return bool True if the file was rewritten successfully, false otherwise
+     *
+     * @throws \RuntimeException If the storage data cannot be encoded
      */
     private function rewrite($fp, array $payload): bool
     {

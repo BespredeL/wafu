@@ -40,7 +40,7 @@ abstract class AbstractRegistry
      * @param class-string $class
      * @param array        $config
      *
-     * @return object
+     * @return object Instantiated object
      *
      * @throws \ReflectionException
      */
@@ -88,9 +88,9 @@ abstract class AbstractRegistry
     /**
      * Convert camelCase to snake_case with caching.
      *
-     * @param string $name
+     * @param string $name Name to convert
      *
-     * @return string
+     * @return string Snake case converted name
      */
     protected static function toSnakeCase(string $name): string
     {

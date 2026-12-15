@@ -16,9 +16,9 @@ final class RequestBody
     /**
      * Form and multipart bodies are already parsed. Their raw bytes are not inspected.
      *
-     * @param string|null $contentType
+     * @param string|null $contentType Content-Type header
      *
-     * @return bool
+     * @return bool Should read raw
      */
     public static function shouldReadRaw(?string $contentType): bool
     {
@@ -38,7 +38,7 @@ final class RequestBody
      * @param string[]    $fileNames   Client-supplied upload filenames.
      * @param int         $maxDepth    JSON decode depth. Matches inspection.max_depth.
      *
-     * @return array
+     * @return array Body array
      */
     public static function build(
         array   $fields,
@@ -81,9 +81,9 @@ final class RequestBody
     /**
      * Collect client filenames from a Symfony/Laravel file bag or $_FILES.
      *
-     * @param array $files
+     * @param array $files Files
      *
-     * @return string[]
+     * @return string[] Client-supplied upload filenames
      */
     public static function collectFileNames(array $files): array
     {
@@ -94,8 +94,10 @@ final class RequestBody
     }
 
     /**
-     * @param mixed    $file
-     * @param string[] $names
+     * Collect names from a file.
+     *
+     * @param mixed    $file  File or array of files
+     * @param string[] $names Client-supplied upload filenames
      */
     private static function collectNames(mixed $file, array &$names): void
     {
@@ -122,8 +124,10 @@ final class RequestBody
     }
 
     /**
-     * @param mixed    $value
-     * @param string[] $names
+     * Collect name value.
+     *
+     * @param mixed    $value Value (string or array)
+     * @param string[] $names Client-supplied upload filenames
      */
     private static function collectNameValue(mixed $value, array &$names): void
     {
@@ -143,9 +147,11 @@ final class RequestBody
     }
 
     /**
-     * @param string|null $contentType
+     * Get media type from content type.
      *
-     * @return string
+     * @param string|null $contentType Content type
+     *
+     * @return string Media type
      */
     private static function mediaType(?string $contentType): string
     {
@@ -157,9 +163,11 @@ final class RequestBody
     }
 
     /**
-     * @param string $media
+     * Check if media type is JSON.
      *
-     * @return bool
+     * @param string $media Media type
+     *
+     * @return bool Media type is JSON
      */
     private static function isJson(string $media): bool
     {
@@ -167,9 +175,11 @@ final class RequestBody
     }
 
     /**
-     * @param string $media
+     * Check if media type is form.
      *
-     * @return bool
+     * @param string $media Media type
+     *
+     * @return bool Media type is form
      */
     private static function isForm(string $media): bool
     {

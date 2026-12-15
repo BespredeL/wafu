@@ -12,11 +12,15 @@ final class Engine
 {
     /**
      * Mode of operation: enforce (block) or report (audit only).
+     *
+     * @var string
      */
     public const MODE_ENFORCE = 'enforce';
 
     /**
      * Mode of operation: report (audit only).
+     *
+     * @var string
      */
     public const MODE_REPORT = 'report';
 
@@ -42,9 +46,11 @@ final class Engine
     private string $mode;
 
     /**
-     * @param ModuleRegistry $moduleRegistry
-     * @param array          $pipeline
-     * @param string         $mode
+     * Engine constructor.
+     *
+     * @param ModuleRegistry $moduleRegistry Module registry
+     * @param array          $pipeline       Pipeline of modules to be executed
+     * @param string         $mode           Mode of operation
      */
     public function __construct(
         ModuleRegistry $moduleRegistry,
@@ -60,7 +66,7 @@ final class Engine
     /**
      * Get the configured pipeline.
      *
-     * @return array
+     * @return array Pipeline of modules to be executed
      */
     public function getPipeline(): array
     {
@@ -73,10 +79,10 @@ final class Engine
      * When $only is non-empty, only modules whose names are listed (or whose
      * short aliases match) are executed. Order follows the configured pipeline.
      *
-     * @param Context  $context
-     * @param string[] $only If non-empty, restrict execution to these module names/aliases.
+     * @param Context  $context WAFU context
+     * @param string[] $only    If non-empty, restrict execution to these module names/aliases
      *
-     * @return Decision
+     * @return Decision WAFU decision
      *
      * @throws \ReflectionException
      */
@@ -127,7 +133,7 @@ final class Engine
      * @param Decision $decision WAFU decision.
      * @param Context  $context  WAFU context.
      *
-     * @return void
+     * @return void Execute action
      */
     private function executeAction(Decision $decision, Context $context): void
     {
@@ -150,7 +156,7 @@ final class Engine
      * @param Context  $context  WAFU context.
      * @param Decision $decision WAFU decision.
      *
-     * @return void
+     * @return void Record report decision
      */
     private function recordReportDecision(Context $context, Decision $decision): void
     {
@@ -171,9 +177,9 @@ final class Engine
      * (e.g. "ip_blocklist" matches any pipeline entry whose class basename,
      * when converted to snake_case, equals the alias).
      *
-     * @param string[] $only
+     * @param string[] $only Modules to filter
      *
-     * @return string[]
+     * @return string[] Filtered modules
      */
     private function filterPipeline(array $only): array
     {

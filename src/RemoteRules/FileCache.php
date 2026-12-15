@@ -17,9 +17,13 @@ final class FileCache
     private const DEFAULT_MAX_BYTES = 10485760; // 10 MB
 
     /**
-     * @param string $dir
-     * @param string $fileName
-     * @param int    $maxBytes
+     * File cache constructor.
+     *
+     * @param string $dir      Directory
+     * @param string $fileName File name
+     * @param int    $maxBytes Maximum size of the cache in bytes
+     *
+     * @throws \RuntimeException If the cache maximum size is not positive or invalid filename
      */
     public function __construct(
         private string $dir,
@@ -45,7 +49,7 @@ final class FileCache
     /**
      * Get cache file path.
      *
-     * @return string
+     * @return string Cache file path
      */
     public function path(): string
     {
@@ -57,7 +61,7 @@ final class FileCache
     /**
      * Check if cache file exists.
      *
-     * @return bool
+     * @return bool Cache file exists
      */
     public function exists(): bool
     {
@@ -79,7 +83,7 @@ final class FileCache
     /**
      * Read cache file.
      *
-     * @return array|null
+     * @return array|null Cache file content
      */
     public function read(): ?array
     {
@@ -130,9 +134,9 @@ final class FileCache
     /**
      * Write cache file.
      *
-     * @param array $payload
+     * @param array $payload Cache payload
      *
-     * @return void
+     * @return void Write cache file
      *
      * @throws \RuntimeException
      */
@@ -201,7 +205,7 @@ final class FileCache
      * @param int      $operation Lock operation (LOCK_SH or LOCK_EX).
      * @param callable $callback  Callback to execute under lock.
      *
-     * @return mixed
+     * @return mixed Result of the callback
      *
      * @throws RuntimeException
      */
@@ -261,11 +265,11 @@ final class FileCache
     /**
      * Check if cache is fresh.
      *
-     * @param int $now
-     * @param int $fetchedAt
-     * @param int $ttl
+     * @param int $now       Current timestamp
+     * @param int $fetchedAt Fetched at timestamp
+     * @param int $ttl       Time to live
      *
-     * @return bool
+     * @return bool Cache is fresh
      */
     public function isFresh(int $now, int $fetchedAt, int $ttl): bool
     {

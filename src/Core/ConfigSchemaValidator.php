@@ -13,11 +13,11 @@ final class ConfigSchemaValidator
     /**
      * Validate the configuration schema.
      *
-     * @param array $config Configuration array to validate
+     * @param array $config WAFU config
      *
-     * @return void
+     * @return void Validate the configuration schema
      *
-     * @throws RuntimeException
+     * @throws RuntimeException If the config is invalid
      */
     public static function validate(array $config): void
     {
@@ -85,9 +85,13 @@ final class ConfigSchemaValidator
     }
 
     /**
-     * @param mixed $accessLog
+     * Validate the access log configuration.
      *
-     * @return void
+     * @param mixed $accessLog Access log configuration
+     *
+     * @return void Validate the access log configuration
+     *
+     * @throws RuntimeException If the access log configuration is invalid
      */
     private static function validateAccessLog(mixed $accessLog): void
     {
@@ -120,9 +124,13 @@ final class ConfigSchemaValidator
     }
 
     /**
-     * @param mixed $writer
+     * Validate the audit writer configuration.
      *
-     * @return void
+     * @param mixed $writer Audit writer configuration
+     *
+     * @return void Validate the audit writer configuration
+     *
+     * @throws RuntimeException If the audit writer configuration is invalid
      */
     private static function validateAuditWriter(mixed $writer): void
     {
@@ -141,12 +149,16 @@ final class ConfigSchemaValidator
     }
 
     /**
-     * @param array  $accessLog
-     * @param string $key
-     * @param int    $min
-     * @param int    $max
+     * Validate the access log integer configuration.
      *
-     * @return void
+     * @param array  $accessLog Access log configuration
+     * @param string $key       Key
+     * @param int    $min       Minimum value
+     * @param int    $max       Maximum value
+     *
+     * @return void Validate the access log integer configuration
+     *
+     * @throws RuntimeException If the access log integer configuration is invalid
      */
     private static function validateAccessLogInt(array $accessLog, string $key, int $min, int $max): void
     {

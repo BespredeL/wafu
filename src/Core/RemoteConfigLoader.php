@@ -15,7 +15,7 @@ final class RemoteConfigLoader
      *
      * @param array $local Local configuration
      *
-     * @return array|null
+     * @return array|null Remote configuration
      */
     public function load(array $local): ?array
     {

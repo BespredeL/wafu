@@ -23,7 +23,9 @@ final class PatternRegistry
     private array $validatedPatterns = [];
 
     /**
-     * @param array $patternsConfig
+     * Pattern registry constructor.
+     *
+     * @param array $patternsConfig Patterns config
      */
     public function __construct(array $patternsConfig)
     {
@@ -35,7 +37,7 @@ final class PatternRegistry
     /**
      * Validate all patterns once during construction.
      *
-     * @return void
+     * @return void Validate all patterns
      */
     private function validateAllPatterns(): void
     {
@@ -84,9 +86,11 @@ final class PatternRegistry
     /**
      * Get a list of regex patterns by name.
      *
-     * @param string $name
+     * @param string $name Name of the pattern set
      *
-     * @return array
+     * @return array Validated patterns
+     *
+     * @throws \RuntimeException If the pattern set is not defined in config
      */
     public function get(string $name): array
     {
@@ -100,7 +104,7 @@ final class PatternRegistry
     /**
      * Get all pattern sets (for debug/inspection).
      *
-     * @return array
+     * @return array All validated patterns
      */
     public function all(): array
     {

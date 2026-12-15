@@ -11,10 +11,12 @@ use Bespredel\Wafu\Core\ContextKeys;
 final class ChallengeAction implements ActionInterface
 {
     /**
-     * @param int    $statusCode
-     * @param string $message
-     * @param int    $retryAfter
-     * @param bool   $terminate
+     * ChallengeAction constructor.
+     *
+     * @param int    $statusCode Status code
+     * @param string $message    Message
+     * @param int    $retryAfter Retry after
+     * @param bool   $terminate  Terminate
      */
     public function __construct(
         private int    $statusCode = 429,
@@ -28,9 +30,11 @@ final class ChallengeAction implements ActionInterface
     /**
      * Execute action.
      *
-     * @param Context $context
+     * @param Context $context Context instance
      *
-     * @return void
+     * @return void Challenge action
+     *
+     * @throws \Exception If status code is invalid
      */
     public function execute(Context $context): void
     {

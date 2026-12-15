@@ -19,10 +19,10 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class WafuSubscriber implements EventSubscriberInterface
 {
     /**
-     * Constructor.
+     * WafuSubscriber constructor.
      *
-     * @param Kernel          $wafKernel
-     * @param LoggerInterface $logger
+     * @param Kernel          $wafKernel Kernel instance
+     * @param LoggerInterface $logger    Logger instance
      */
     public function __construct(
         private Kernel          $wafKernel,
@@ -34,7 +34,7 @@ final class WafuSubscriber implements EventSubscriberInterface
     /**
      * Get subscribed events.
      *
-     * @return array[]
+     * @return array[] Subscribed events
      */
     public static function getSubscribedEvents(): array
     {
@@ -47,9 +47,9 @@ final class WafuSubscriber implements EventSubscriberInterface
     /**
      * Handle kernel request.
      *
-     * @param RequestEvent $event
+     * @param RequestEvent $event Request event
      *
-     * @return void
+     * @return void Handle kernel request
      *
      * @throws \ReflectionException
      */
@@ -99,9 +99,9 @@ final class WafuSubscriber implements EventSubscriberInterface
     /**
      * Handle kernel response (e.g. for NotFoundAbuse module).
      *
-     * @param ResponseEvent $event
+     * @param ResponseEvent $event Response event
      *
-     * @return void
+     * @return void Handle kernel response
      *
      * @throws \ReflectionException
      */
@@ -134,7 +134,7 @@ final class WafuSubscriber implements EventSubscriberInterface
      * @param Context  $context  WAFU context.
      * @param Decision $decision WAFU decision.
      *
-     * @return Response
+     * @return Response Blocked response
      */
     private function createBlockedResponse(Context $context, Decision $decision): Response
     {

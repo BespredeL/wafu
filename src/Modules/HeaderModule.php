@@ -24,12 +24,12 @@ final class HeaderModule implements ModuleInterface
 
 
     /**
-     * Constructor.
+     * Header module constructor.
      *
-     * @param array                $headers
-     * @param array                $patterns
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * @param array                $headers  HTTP headers
+     * @param array                $patterns Patterns (regular expressions)
+     * @param ActionInterface|null $onMatch  On match action (allow, block, challenge)
+     * @param string               $reason   Reason (suspicious header detected)
      */
     public function __construct(
         private array            $headers = ['User-Agent'],
@@ -46,9 +46,9 @@ final class HeaderModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {

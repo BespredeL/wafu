@@ -12,7 +12,7 @@ final class WafuServiceProvider extends ServiceProvider
     /**
      * Register the service provider.
      *
-     * @return void
+     * @return void Service provider registration
      *
      * @throws \ReflectionException
      */
@@ -32,7 +32,7 @@ final class WafuServiceProvider extends ServiceProvider
     /**
      * Bootstrap the application events.
      *
-     * @return void
+     * @return void Service provider boot
      */
     public function boot(): void
     {

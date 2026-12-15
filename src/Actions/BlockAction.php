@@ -11,9 +11,11 @@ use Bespredel\Wafu\Core\ContextKeys;
 final class BlockAction implements ActionInterface
 {
     /**
-     * @param int    $statusCode
-     * @param string $message
-     * @param bool   $terminate
+     * BlockAction constructor.
+     *
+     * @param int    $statusCode Status code
+     * @param string $message    Message
+     * @param bool   $terminate  Terminate
      */
     public function __construct(
         private int    $statusCode = 403,
@@ -26,9 +28,11 @@ final class BlockAction implements ActionInterface
     /**
      * Execute action.
      *
-     * @param Context $context
+     * @param Context $context Context instance
      *
-     * @return void
+     * @return void Block action
+     *
+     * @throws \Exception If status code is invalid
      */
     public function execute(Context $context): void
     {

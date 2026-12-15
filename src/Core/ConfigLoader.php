@@ -15,9 +15,11 @@ final class ConfigLoader
      *  - path to PHP file
      *  - array
      *
-     * @param array|string $config
+     * @param array|string $config WAFU config
      *
-     * @return array
+     * @return array WAFU config
+     *
+     * @throws RuntimeException If the config is invalid
      */
     public static function load(array|string $config): array
     {
@@ -55,9 +57,11 @@ final class ConfigLoader
     /**
      * Normalization and basic validation of the config.
      *
-     * @param array $config
+     * @param array $config WAFU config
      *
-     * @return array
+     * @return array Normalized WAFU config
+     *
+     * @throws \ReflectionException If the config is invalid
      */
     private static function normalize(array $config): array
     {

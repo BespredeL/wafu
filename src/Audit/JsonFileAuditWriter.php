@@ -13,6 +13,8 @@ use Bespredel\Wafu\Storage\FileStorage;
 final class JsonFileAuditWriter implements AuditWriter
 {
     /**
+     * JsonFileAuditWriter constructor.
+     *
      * @param string|null $path         Null uses a private temp file.
      * @param int         $maxFileBytes Stop appending once the file reaches this size.
      */
@@ -24,9 +26,11 @@ final class JsonFileAuditWriter implements AuditWriter
     }
 
     /**
-     * @param array<string, mixed> $record
+     * Write a record to the audit file.
      *
-     * @return void
+     * @param array<string, mixed> $record Record
+     *
+     * @return void Write record
      */
     public function write(array $record): void
     {
@@ -39,9 +43,11 @@ final class JsonFileAuditWriter implements AuditWriter
     }
 
     /**
-     * @param string $line
+     * Append a line to the audit file.
      *
-     * @return void
+     * @param string $line Line
+     *
+     * @return void Append line
      */
     private function append(string $line): void
     {
@@ -87,7 +93,9 @@ final class JsonFileAuditWriter implements AuditWriter
     }
 
     /**
-     * @return string
+     * Resolve the path to the audit file.
+     *
+     * @return string Path to the audit file
      */
     private function resolvePath(): string
     {

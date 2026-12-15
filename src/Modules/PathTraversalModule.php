@@ -9,10 +9,12 @@ use Bespredel\Wafu\Contracts\ActionInterface;
 final class PathTraversalModule extends AbstractPatternModule
 {
     /**
-     * @param array                $targets
-     * @param array                $patterns
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * Path traversal module constructor.
+     *
+     * @param array                $targets  Targets (uri, query, body, cookies)
+     * @param array                $patterns Patterns (regular expressions)
+     * @param ActionInterface|null $onMatch  On match action (allow, block, challenge)
+     * @param string               $reason   Reason (path traversal attempt detected)
      */
     public function __construct(
         array            $targets = ['uri', 'query', 'body', 'cookies'],
@@ -27,7 +29,7 @@ final class PathTraversalModule extends AbstractPatternModule
     /**
      * Get default path traversal patterns.
      *
-     * @return array
+     * @return array Default patterns
      */
     protected function getDefaultPatterns(): array
     {

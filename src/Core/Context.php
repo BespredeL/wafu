@@ -72,7 +72,7 @@ final class Context
     /**
      * Flattened query, body, and cookies, keyed by source and whether keys are included.
      *
-     * @var array<string, array>
+     * @var array
      */
     private array $flattenedSources = [];
 
@@ -98,7 +98,7 @@ final class Context
     private InspectionLimits $limits;
 
     /**
-     * Constructor.
+     * Context constructor.
      *
      * @param array                 $server                $_SERVER or adapted array
      * @param array                 $query                 $_GET
@@ -149,7 +149,7 @@ final class Context
     /**
      * Get client IP address.
      *
-     * @return string
+     * @return string Client IP address
      */
     public function getIp(): string
     {
@@ -159,7 +159,7 @@ final class Context
     /**
      * Get HTTP method.
      *
-     * @return string
+     * @return string HTTP method
      */
     public function getMethod(): string
     {
@@ -169,7 +169,7 @@ final class Context
     /**
      * Get requested URI.
      *
-     * @return string
+     * @return string Requested URI
      */
     public function getUri(): string
     {
@@ -179,7 +179,7 @@ final class Context
     /**
      * Get HTTP headers.
      *
-     * @return array
+     * @return array HTTP headers
      */
     public function getHeaders(): array
     {
@@ -191,7 +191,7 @@ final class Context
      *
      * @param string $name
      *
-     * @return string|null
+     * @return string|null HTTP header value
      */
     public function getHeader(string $name): ?string
     {
@@ -202,7 +202,7 @@ final class Context
     /**
      * Get query parameters.
      *
-     * @return array
+     * @return array Query parameters
      */
     public function getQuery(): array
     {
@@ -212,7 +212,7 @@ final class Context
     /**
      * Get request body.
      *
-     * @return array
+     * @return array Request body
      */
     public function getBody(): array
     {
@@ -222,7 +222,7 @@ final class Context
     /**
      * Get cookies.
      *
-     * @return array
+     * @return array Cookies
      */
     public function getCookies(): array
     {
@@ -232,7 +232,7 @@ final class Context
     /**
      * Get merged query, body and cookies.
      *
-     * @return array
+     * @return array Merged query, body and cookies
      */
     public function getPayload(): array
     {
@@ -248,7 +248,7 @@ final class Context
      *
      * @param bool $includeKeys
      *
-     * @return array
+     * @return array Flattened payload
      */
     public function getFlattenedPayload(bool $includeKeys = false): array
     {
@@ -280,10 +280,10 @@ final class Context
      * Later modules reuse the list, including when inspection already failed closed.
      *
      * @param string $source      query, body, or cookies.
-     * @param array  $data
-     * @param bool   $includeKeys
+     * @param array  $data        Data to flatten
+     * @param bool   $includeKeys Include keys
      *
-     * @return array
+     * @return array Flattened input
      */
     public function flattenInput(string $source, array $data, bool $includeKeys = true): array
     {
@@ -298,10 +298,10 @@ final class Context
     /**
      * Flatten input while enforcing inspection limits.
      *
-     * @param array $data
-     * @param bool  $includeKeys
+     * @param array $data        Data to flatten
+     * @param bool  $includeKeys Include keys
      *
-     * @return array
+     * @return array Flattened input
      */
     public function flattenValues(array $data, bool $includeKeys = true): array
     {
@@ -387,10 +387,10 @@ final class Context
     /**
      * Set attribute.
      *
-     * @param string $key
-     * @param mixed  $value
+     * @param string $key   Attribute key
+     * @param mixed  $value Attribute value
      *
-     * @return void
+     * @return void Set attribute
      */
     public function setAttribute(string $key, mixed $value): void
     {
@@ -400,10 +400,10 @@ final class Context
     /**
      * Get attribute.
      *
-     * @param string     $key
-     * @param mixed|null $default
+     * @param string     $key     Attribute key
+     * @param mixed|null $default Default value
      *
-     * @return mixed
+     * @return mixed Attribute value
      */
     public function getAttribute(string $key, mixed $default = null): mixed
     {
@@ -411,11 +411,11 @@ final class Context
     }
 
     /**
+     * Mark inspection incomplete.
      *
+     * @param string $reason Inspection incomplete reason
      *
-     * @param string $reason
-     *
-     * @return void
+     * @return void Mark inspection incomplete
      */
     public function markInspectionIncomplete(string $reason): void
     {
@@ -423,7 +423,9 @@ final class Context
     }
 
     /**
-     * @return string|null
+     * Get inspection incomplete reason.
+     *
+     * @return string|null Inspection incomplete reason
      */
     public function getInspectionIncompleteReason(): ?string
     {
@@ -433,9 +435,9 @@ final class Context
     /**
      * Validate a standalone string inspection target.
      *
-     * @param string $value
+     * @param string $value Value to inspect
      *
-     * @return string
+     * @return string Inspected value
      */
     public function inspectString(string $value): string
     {
@@ -449,12 +451,12 @@ final class Context
     /**
      * Resolve client IP address.
      *
-     * @param array $server
-     * @param array $headers
-     * @param array $trustedProxies
-     * @param bool  $trustForwardedHeaders
+     * @param array $server                Server variables
+     * @param array $headers               HTTP headers
+     * @param array $trustedProxies        Trusted proxies
+     * @param bool  $trustForwardedHeaders Trust forwarded headers
      *
-     * @return string
+     * @return string Client IP address
      */
     private static function resolveIp(
         array $server,
@@ -503,9 +505,9 @@ final class Context
     /**
      * Extract HTTP headers from $_SERVER.
      *
-     * @param array $server
+     * @param array $server Server variables
      *
-     * @return array
+     * @return array HTTP headers
      */
     private static function extractHeaders(array $server): array
     {

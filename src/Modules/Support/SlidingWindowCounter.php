@@ -9,8 +9,9 @@ use Bespredel\Wafu\Storage\FileStorage;
 final class SlidingWindowCounter
 {
     /**
+     * Sliding window counter constructor.
      *
-     * @param FileStorage $storage
+     * @param FileStorage $storage File storage
      */
     public function __construct(private FileStorage $storage)
     {
@@ -82,7 +83,7 @@ final class SlidingWindowCounter
      *
      * @param mixed $rawBuckets The raw buckets
      *
-     * @return array
+     * @return array Normalized buckets
      */
     private function normalizeBuckets(mixed $rawBuckets): array
     {

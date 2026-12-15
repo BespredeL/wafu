@@ -15,12 +15,12 @@ trait ModuleHelperTrait
     /**
      * Create a Decision with optional response from context.
      *
-     * @param Context         $context
-     * @param ActionInterface $action
-     * @param string          $reason
-     * @param array           $matchData
+     * @param Context         $context   Context to create decision for
+     * @param ActionInterface $action    Action to take
+     * @param string          $reason    Reason for the decision
+     * @param array           $matchData Match data to include in the decision
      *
-     * @return Decision
+     * @return Decision Decision
      */
     protected function createDecision(
         Context         $context,
@@ -48,9 +48,9 @@ trait ModuleHelperTrait
     /**
      * Validate and filter regex patterns.
      *
-     * @param array $patterns
+     * @param array $patterns Patterns to validate
      *
-     * @return array
+     * @return array Validated patterns
      */
     protected function validatePatterns(array $patterns): array
     {
@@ -74,10 +74,10 @@ trait ModuleHelperTrait
     /**
      * Collect target values from context based on target list.
      *
-     * @param Context $context
-     * @param array   $targets
+     * @param Context $context Context to collect targets from
+     * @param array   $targets Targets to collect
      *
-     * @return array
+     * @return array Collected targets
      */
     protected function collectTargets(Context $context, array $targets): array
     {
@@ -134,10 +134,10 @@ trait ModuleHelperTrait
     /**
      * Truncate string to maximum length.
      *
-     * @param string $s
-     * @param int    $max
+     * @param string $s   String to truncate
+     * @param int    $max Maximum length
      *
-     * @return string
+     * @return string Truncated string
      */
     protected function truncate(string $s, int $max): string
     {

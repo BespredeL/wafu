@@ -31,11 +31,11 @@ final class IpBlocklistModule implements ModuleInterface
     private array $cidrBlocks = [];
 
     /**
-     * Constructor.
+     * Ip blocklist module constructor.
      *
-     * @param array                $blocklist
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * @param array                $blocklist Blocklist (IP addresses and CIDR blocks)
+     * @param ActionInterface|null $onMatch   On match action (allow, block, challenge)
+     * @param string               $reason    Reason (IP blocked)
      */
     public function __construct(
         array                    $blocklist = [],
@@ -49,9 +49,9 @@ final class IpBlocklistModule implements ModuleInterface
     /**
      * Optimize blocklist by separating exact IPs and CIDR blocks.
      *
-     * @param array $blocklist
+     * @param array $blocklist Blocklist (IP addresses and CIDR blocks)
      *
-     * @return void
+     * @return void Optimize blocklist
      */
     private function optimizeBlocklist(array $blocklist): void
     {
@@ -73,9 +73,9 @@ final class IpBlocklistModule implements ModuleInterface
     /**
      * Handle request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {

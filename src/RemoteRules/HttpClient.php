@@ -13,10 +13,12 @@ final class HttpClient
     /**
      * Get HTTP response.
      *
-     * @param string $url
-     * @param array  $headers
+     * @param string $url     URL
+     * @param array  $headers Headers
      *
-     * @return array
+     * @return array HTTP response
+     *
+     * @throws \RuntimeException
      */
     public function get(string $url, array $headers = []): array
     {
@@ -51,13 +53,15 @@ final class HttpClient
     /**
      * Get HTTP response using cURL.
      *
-     * @param string $url
-     * @param array  $headers
-     * @param string $host
-     * @param int    $port
-     * @param array  $addresses
+     * @param string $url       URL to request
+     * @param array  $headers   Headers to send
+     * @param string $host      Host to resolve
+     * @param int    $port      Port to resolve
+     * @param array  $addresses Addresses to resolve
      *
-     * @return array
+     * @return array HTTP response
+     *
+     * @throws \RuntimeException
      */
     private function curlGet(string $url, array $headers, string $host, int $port, array $addresses): array
     {
@@ -128,9 +132,11 @@ final class HttpClient
     /**
      * Build and sanitize HTTP header lines.
      *
-     * @param array $headers
+     * @param array $headers Headers to build
      *
-     * @return array
+     * @return array Sanitized HTTP header lines
+     *
+     * @throws \RuntimeException If the headers are not scalar
      */
     private function buildHeaderLines(array $headers): array
     {
@@ -167,9 +173,11 @@ final class HttpClient
     /**
      * Parse HTTP headers.
      *
-     * @param string $raw
+     * @param string $raw Raw HTTP headers
      *
-     * @return array
+     * @return array Parsed HTTP headers
+     *
+     * @throws \RuntimeException If the HTTP headers are not valid
      */
     private function parseHeaders(string $raw): array
     {
@@ -205,7 +213,7 @@ final class HttpClient
     /**
      * Return a safe empty response.
      *
-     * @return array
+     * @return array Empty HTTP response
      */
     private function emptyResponse(): array
     {

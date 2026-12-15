@@ -11,9 +11,11 @@ use Throwable;
 final class RulesManager
 {
     /**
-     * @param HttpClient $httpClient
-     * @param FileCache  $cache
-     * @param array      $settings
+     * Rules manager constructor.
+     *
+     * @param HttpClient $httpClient HTTP client
+     * @param FileCache  $cache      Cache
+     * @param array      $settings   Settings
      */
     public function __construct(
         private HttpClient $httpClient,
@@ -25,6 +27,10 @@ final class RulesManager
 
     /**
      * Fetch and verify remote ruleset.
+     *
+     * @return array|null Ruleset configuration
+     *
+     * @throws \RuntimeException
      */
     public function fetchConfig(): ?array
     {
@@ -145,6 +151,10 @@ final class RulesManager
 
     /**
      * Load and validate the configured RSA public key.
+     *
+     * @return \OpenSSLAsymmetricKey RSA public key
+     *
+     * @throws \RuntimeException
      */
     private function getPublicKey(): \OpenSSLAsymmetricKey
     {
@@ -185,6 +195,13 @@ final class RulesManager
 
     /**
      * Verify cached raw JSON.
+     *
+     * @param array|null            $cached    Cached ruleset
+     * @param \OpenSSLAsymmetricKey $publicKey RSA public key
+     *
+     * @return array|null Verified ruleset configuration
+     *
+     * @throws \RuntimeException
      */
     private function verifyCachedRuleset(?array $cached, \OpenSSLAsymmetricKey $publicKey): ?array
     {
@@ -234,6 +251,12 @@ final class RulesManager
 
     /**
      * Validate the basic ruleset structure.
+     *
+     * @param \stdClass $ruleset Ruleset
+     *
+     * @return void Validate the basic ruleset structure
+     *
+     * @throws \RuntimeException
      */
     private function validateRuleset(\stdClass $ruleset): void
     {
@@ -252,6 +275,13 @@ final class RulesManager
 
     /**
      * Verify RSA-SHA256 detached signature.
+     *
+     * @param \stdClass             $ruleset   Ruleset
+     * @param \OpenSSLAsymmetricKey $publicKey RSA public key
+     *
+     * @return void Verify RSA-SHA256 detached signature
+     *
+     * @throws \RuntimeException
      */
     private function verifySignature(\stdClass $ruleset, \OpenSSLAsymmetricKey $publicKey): void
     {
@@ -289,7 +319,11 @@ final class RulesManager
     /**
      * Recursively sort JSON object properties.
      *
-     * JSON arrays retain their original order.
+     * @param mixed $value Value to sort
+     *
+     * @return void Sort objects recursively
+     *
+     * @throws \RuntimeException If the value is not an object
      */
     private function sortObjectsRecursively(mixed $value): void
     {
@@ -321,6 +355,12 @@ final class RulesManager
 
     /**
      * Convert decoded JSON objects into PHP arrays.
+     *
+     * @param mixed $value Value to convert
+     *
+     * @return mixed Converted value
+     *
+     * @throws \RuntimeException If the value is not an object or array
      */
     private function toArray(mixed $value): mixed
     {
@@ -343,6 +383,15 @@ final class RulesManager
 
     /**
      * Refresh metadata after a valid HTTP 304 response.
+     *
+     * @param array $cached        Cached ruleset
+     * @param array $verifiedCache Verified ruleset
+     * @param int   $now           Current timestamp
+     * @param int   $maxTtl        Maximum TTL
+     *
+     * @return void Refresh cache metadata
+     *
+     * @throws \RuntimeException
      */
     private function refreshCacheMetadata(array $cached, array $verifiedCache, int $now, int $maxTtl): void
     {
@@ -367,6 +416,12 @@ final class RulesManager
 
     /**
      * Check cache freshness.
+     *
+     * @param int $now       Current timestamp
+     * @param int $fetchedAt Fetched at timestamp
+     * @param int $ttl       Time to live
+     *
+     * @return bool Cache is fresh
      */
     private function isFresh(int $now, int $fetchedAt, int $ttl): bool
     {
@@ -375,6 +430,10 @@ final class RulesManager
 
     /**
      * Use verified cache only when configured to do so.
+     *
+     * @param array|null $verifiedCache Verified ruleset
+     *
+     * @return array|null Verified ruleset configuration
      */
     private function fallback(?array $verifiedCache): ?array
     {

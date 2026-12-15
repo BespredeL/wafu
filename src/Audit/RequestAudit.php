@@ -21,20 +21,37 @@ use Throwable;
  */
 final class RequestAudit
 {
+    /**
+     * Default maximum file size in bytes.
+     */
     private const DEFAULT_MAX_FILE_BYTES = 10485760;
 
+    /**
+     * Default maximum value bytes.
+     */
     private const DEFAULT_MAX_VALUE_BYTES = 2048;
 
+    /**
+     * Default track seconds.
+     */
     private const DEFAULT_TRACK_SECONDS = 3600;
 
+    /**
+     * Request redactor instance.
+     */
     private RequestRedactor $redactor;
 
+    /**
+     * Attackers file storage instance.
+     */
     private ?FileStorage $attackers = null;
 
     /**
-     * @param bool        $enabled
+     * RequestAudit constructor.
+     *
+     * @param bool        $enabled       Enabled
      * @param string|null $path          Directory parent for the attacker marks. Also the file path of the default writer.
-     * @param int         $maxValueBytes
+     * @param int         $maxValueBytes Maximum value bytes
      * @param int         $trackSeconds  How long to keep recording the client after a match.
      * @param AuditWriter $writer        Where each redacted record is stored.
      */
@@ -50,9 +67,11 @@ final class RequestAudit
     }
 
     /**
-     * @param array $config Full WAFU config.
+     * Create a RequestAudit instance from the WAFU config.
      *
-     * @return self
+     * @param array $config Full WAFU config
+     *
+     * @return self RequestAudit instance
      */
     public static function fromConfig(array $config): self
     {
@@ -71,11 +90,13 @@ final class RequestAudit
     }
 
     /**
-     * @param Context  $context
-     * @param Decision $decision
-     * @param string   $phase request|response
+     * Record a request or response.
      *
-     * @return void
+     * @param Context  $context  Context instance
+     * @param Decision $decision Decision instance
+     * @param string   $phase    request|response
+     *
+     * @return void Record request or response
      */
     public function record(Context $context, Decision $decision, string $phase = 'request'): void
     {
@@ -104,12 +125,14 @@ final class RequestAudit
     }
 
     /**
-     * @param Context  $context
-     * @param Decision $decision
-     * @param string   $phase
-     * @param string   $watch trigger|follow
+     * Get the record of a request or response.
      *
-     * @return array<string, mixed>
+     * @param Context  $context  Context instance
+     * @param Decision $decision Decision instance
+     * @param string   $phase    Phase
+     * @param string   $watch    Watch type
+     *
+     * @return array Record
      */
     private function recordOf(Context $context, Decision $decision, string $phase, string $watch): array
     {
@@ -136,10 +159,10 @@ final class RequestAudit
     /**
      * A module matched on this pass, including report mode where the request is still allowed.
      *
-     * @param Context  $context
-     * @param Decision $decision
+     * @param Context  $context  Context instance
+     * @param Decision $decision Decision instance
      *
-     * @return bool
+     * @return bool Module triggered
      */
     private function moduleTriggered(Context $context, Decision $decision): bool
     {
@@ -151,9 +174,11 @@ final class RequestAudit
     }
 
     /**
-     * @param string $ip
+     * Check if an IP is being watched.
      *
-     * @return bool
+     * @param string $ip IP address
+     *
+     * @return bool IP is being watched
      */
     private function isWatched(string $ip): bool
     {
@@ -170,9 +195,11 @@ final class RequestAudit
     }
 
     /**
-     * @param string $ip
+     * Watch an IP.
      *
-     * @return void
+     * @param string $ip IP address
+     *
+     * @return void Watch IP
      */
     private function watch(string $ip): void
     {
@@ -188,7 +215,9 @@ final class RequestAudit
     }
 
     /**
-     * @return FileStorage
+     * Get the attackers file storage instance.
+     *
+     * @return FileStorage Attackers file storage instance
      */
     private function attackers(): FileStorage
     {
@@ -205,11 +234,15 @@ final class RequestAudit
     }
 
     /**
-     * @param array       $section
-     * @param string|null $path
-     * @param int         $maxFileBytes
+     * Create an audit writer instance.
      *
-     * @return AuditWriter
+     * @param array       $section      Access log section
+     * @param string|null $path         Path to the audit file
+     * @param int         $maxFileBytes Maximum file size in bytes
+     *
+     * @return AuditWriter Audit writer instance
+     *
+     * @throws \ReflectionException If the writer class is not valid
      */
     private static function writer(array $section, ?string $path, int $maxFileBytes): AuditWriter
     {

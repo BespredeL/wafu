@@ -51,10 +51,12 @@ final class ModuleRegistry extends AbstractRegistry
     private array $instances = [];
 
     /**
-     * @param array                 $modulesConfig
-     * @param ActionRegistry        $actionRegistry
-     * @param PatternRegistry|null  $patternRegistry
-     * @param InspectionLimits|null $limits
+     * Module registry constructor.
+     *
+     * @param array                 $modulesConfig   Modules config
+     * @param ActionRegistry        $actionRegistry  Action registry
+     * @param PatternRegistry|null  $patternRegistry Pattern registry
+     * @param InspectionLimits|null $limits          Limits
      */
     public function __construct(
         array             $modulesConfig,
@@ -72,11 +74,12 @@ final class ModuleRegistry extends AbstractRegistry
     /**
      * Get the module by name from the config.
      *
-     * @param string $name
+     * @param string $name Name of the module
      *
-     * @return ModuleInterface
+     * @return ModuleInterface Module instance
      *
-     * @throws \ReflectionException
+     * @throws \ReflectionException If the module class does not exist
+     * @throws \RuntimeException If the module is not defined in config
      */
     public function get(string $name): ModuleInterface
     {
@@ -138,12 +141,13 @@ final class ModuleRegistry extends AbstractRegistry
      *      patterns: ['sql_keywords', 'xss_basic'] => will be expanded into real regex
      *      patterns: ['/regex/i', ...]             => remains as is
      *
-     * @param class-string $class
-     * @param array        $config
+     * @param class-string $class  Class name
+     * @param array        $config Configuration
      *
-     * @return object
+     * @return object Instantiated object
      *
-     * @throws \ReflectionException
+     * @throws \ReflectionException If the class does not exist
+     * @throws \RuntimeException If the configuration is not an array
      */
     protected function instantiate(string $class, array $config): object
     {
@@ -165,11 +169,12 @@ final class ModuleRegistry extends AbstractRegistry
      *  - action: "log"
      *  - actions: ["log", "block"]
      *
-     * @param array $config
+     * @param array $config Configuration
      *
-     * @return array
+     * @return array Hydrated configuration
      *
-     * @throws \ReflectionException
+     * @throws \ReflectionException If the action class does not exist
+     * @throws \RuntimeException If the action is not defined in config
      */
     private function hydrateActions(array $config): array
     {
@@ -207,9 +212,11 @@ final class ModuleRegistry extends AbstractRegistry
      *  - if the element does NOT match the regex (does not start with '/' or '#'),
      *    We assume that this is the name of a set in PatternRegistry.
      *
-     * @param array $config
+     * @param array $config Configuration with patterns
      *
-     * @return array
+     * @return array Hydrated configuration
+     *
+     * @throws \RuntimeException If the pattern references are not non-empty strings
      */
     private function hydratePatterns(array $config): array
     {

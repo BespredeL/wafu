@@ -36,14 +36,18 @@ final class NotFoundAbuseModule implements ModuleInterface
     private SlidingWindowCounter $counter;
 
     /**
-     * @param int                  $threshold     max allowed 404 within interval
-     * @param int                  $interval      seconds window
-     * @param ActionInterface|null $onExceed      action to perform when exceeded
-     * @param string               $keyBy         ip|ip+uri
-     * @param string               $reason        reason
-     * @param string|null          $storageDir    optional storage directory
+     * Not found abuse module constructor.
+     *
+     * @param int                  $threshold     Max allowed 404 within interval
+     * @param int                  $interval      Seconds window
+     * @param ActionInterface|null $onExceed      On exceed action (allow, block, challenge)
+     * @param string               $keyBy         Key by (ip|ip+uri)
+     * @param string               $reason        Reason (excessive 404 detected)
+     * @param string|null          $storageDir    Optional storage directory
      * @param int                  $gcProbability 1/N requests triggers GC (e.g. 100 => 1%)
-     * @param int                  $ttlMultiplier ttl = interval * ttlMultiplier
+     * @param int                  $ttlMultiplier TTL = interval * ttlMultiplier
+     *
+     * @throws \RuntimeException If the storage directory is not writable
      */
     public function __construct(
         private int              $threshold = 10,
@@ -65,9 +69,9 @@ final class NotFoundAbuseModule implements ModuleInterface
     /**
      * Handle the request.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return Decision|null
+     * @return Decision|null WAFU decision
      */
     public function handle(Context $context): ?Decision
     {
@@ -112,9 +116,9 @@ final class NotFoundAbuseModule implements ModuleInterface
     /**
      * Build the key based on the configuration.
      *
-     * @param Context $context
+     * @param Context $context WAFU context
      *
-     * @return string
+     * @return string Key
      */
     private function buildKey(Context $context): string
     {

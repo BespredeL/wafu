@@ -9,10 +9,10 @@ final class Net
     /**
      * Check: IP is included in CIDR (IPv4/IPv6).
      *
-     * @param string $ip
-     * @param string $cidr
+     * @param string $ip   IP address
+     * @param string $cidr CIDR
      *
-     * @return bool
+     * @return bool IP is included in CIDR
      */
     public static function ipInCidr(string $ip, string $cidr): bool
     {
@@ -70,10 +70,10 @@ final class Net
     /**
      * Check IP against a list of rules: IP or CIDR.
      *
-     * @param string $ip
-     * @param array  $rules
+     * @param string $ip    IP address
+     * @param array  $rules Rules
      *
-     * @return bool
+     * @return bool IP matches any rule
      */
     public static function ipMatchesAny(string $ip, array $rules): bool
     {
@@ -97,9 +97,9 @@ final class Net
     /**
      * Validate IP address format (IPv4 or IPv6).
      *
-     * @param string $ip
+     * @param string $ip IP address
      *
-     * @return bool
+     * @return bool IP is valid
      */
     public static function isValidIp(string $ip): bool
     {
@@ -113,9 +113,9 @@ final class Net
     /**
      * Check if IP address is internal/private (localhost, private ranges, reserved).
      *
-     * @param string $ip
+     * @param string $ip IP address
      *
-     * @return bool
+     * @return bool IP is internal
      */
     public static function isInternalIp(string $ip): bool
     {
@@ -204,9 +204,9 @@ final class Net
     /**
      * Check if hostname resolves to internal IP address.
      *
-     * @param string $hostname
+     * @param string $hostname Hostname
      *
-     * @return bool
+     * @return bool Hostname resolves to internal IP address
      */
     public static function isInternalHost(string $hostname): bool
     {
@@ -216,9 +216,9 @@ final class Net
     /**
      * Validate URL and check if it's safe for external requests (not internal).
      *
-     * @param string $url
+     * @param string $url URL
      *
-     * @return bool
+     * @return bool URL is safe for external requests
      */
     public static function isSafeExternalUrl(string $url): bool
     {

@@ -9,10 +9,12 @@ use Bespredel\Wafu\Contracts\ActionInterface;
 final class LfiModule extends AbstractPatternModule
 {
     /**
-     * @param array                $targets
-     * @param array                $patterns
-     * @param ActionInterface|null $onMatch
-     * @param string               $reason
+     * Lfi module constructor.
+     *
+     * @param array                $targets  Targets (query, body, cookies, uri)
+     * @param array                $patterns Patterns (regular expressions)
+     * @param ActionInterface|null $onMatch  On match action (allow, block, challenge)
+     * @param string               $reason   Reason (LFI attempt detected)
      */
     public function __construct(
         array            $targets = ['query', 'body', 'cookies', 'uri'],
@@ -27,7 +29,7 @@ final class LfiModule extends AbstractPatternModule
     /**
      * Get default LFI patterns.
      *
-     * @return array
+     * @return array Default patterns
      */
     protected function getDefaultPatterns(): array
     {

@@ -58,13 +58,15 @@ final class Decision
     private array $meta;
 
     /**
-     * @param bool                 $blocked
-     * @param string               $reason
-     * @param ActionInterface|null $action
-     * @param int                  $status
-     * @param array                $headers
-     * @param string|null          $body
-     * @param array                $meta
+     * Decision constructor.
+     *
+     * @param bool                 $blocked Whether the request is blocked or not
+     * @param string               $reason  Reason for decision
+     * @param ActionInterface|null $action  Action to be executed
+     * @param int                  $status  HTTP status code for the decision
+     * @param array                $headers HTTP headers for the decision
+     * @param string|null          $body    Response body for the decision
+     * @param array                $meta    Meta data for the decision
      */
     private function __construct(
         bool             $blocked,
@@ -88,7 +90,7 @@ final class Decision
     /**
      * Allow request.
      *
-     * @return self
+     * @return self Allow request
      */
     public static function allow(): self
     {
@@ -98,10 +100,10 @@ final class Decision
     /**
      * Block request.
      *
-     * @param ActionInterface $action
-     * @param string          $reason
+     * @param ActionInterface $action Action to be executed
+     * @param string          $reason Reason for decision
      *
-     * @return self
+     * @return self Block request
      */
     public static function block(ActionInterface $action, string $reason = 'Blocked by WAFU'): self
     {
@@ -111,10 +113,10 @@ final class Decision
     /**
      * Allow request with a custom action.
      *
-     * @param ActionInterface $action
-     * @param string          $reason
+     * @param ActionInterface $action Action to be executed
+     * @param string          $reason Reason for decision
      *
-     * @return self
+     * @return self Allow request with a custom action
      */
     public static function action(ActionInterface $action, string $reason = ''): self
     {
@@ -124,14 +126,14 @@ final class Decision
     /**
      * Blocking with a ready-made response specification (via middleware/subscriber).
      *
-     * @param ActionInterface $action
-     * @param string          $reason
-     * @param int             $status
-     * @param array           $headers
-     * @param string|null     $body
-     * @param array           $meta
+     * @param ActionInterface $action  Action to be executed
+     * @param string          $reason  Reason for decision
+     * @param int             $status  HTTP status code for the decision
+     * @param array           $headers HTTP headers for the decision
+     * @param string|null     $body    Response body for the decision
+     * @param array           $meta    Meta data for the decision
      *
-     * @return self
+     * @return self Blocking with a ready-made response specification
      */
     public static function blockWithResponse(
         ActionInterface $action,
@@ -148,7 +150,7 @@ final class Decision
     /**
      * Check if request is blocked.
      *
-     * @return bool
+     * @return bool Whether the request is blocked or not
      */
     public function isBlocked(): bool
     {
@@ -158,7 +160,7 @@ final class Decision
     /**
      * Get reason for decision.
      *
-     * @return string
+     * @return string Reason for decision
      */
     public function getReason(): string
     {
@@ -168,7 +170,7 @@ final class Decision
     /**
      * Get action for decision.
      *
-     * @return ActionInterface|null
+     * @return ActionInterface|null Action to be executed
      */
     public function getAction(): ?ActionInterface
     {
@@ -178,7 +180,7 @@ final class Decision
     /**
      * Get HTTP status code.
      *
-     * @return int
+     * @return int HTTP status code for the decision
      */
     public function getStatus(): int
     {
@@ -188,7 +190,7 @@ final class Decision
     /**
      * Get HTTP headers.
      *
-     * @return array
+     * @return array HTTP headers for the decision
      */
     public function getHeaders(): array
     {
@@ -198,7 +200,7 @@ final class Decision
     /**
      * Get response body.
      *
-     * @return string|null
+     * @return string|null Response body for the decision
      */
     public function getBody(): ?string
     {
@@ -208,7 +210,7 @@ final class Decision
     /**
      * Get meta data.
      *
-     * @return array
+     * @return array Meta data for the decision
      */
     public function getMeta(): array
     {

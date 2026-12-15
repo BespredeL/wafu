@@ -38,7 +38,7 @@ final class WafuMiddleware
      *
      * @param string ...$modules List of module aliases to run.
      *
-     * @return string
+     * @return string Middleware string
      */
     public static function only(string ...$modules): string
     {
@@ -50,10 +50,10 @@ final class WafuMiddleware
     }
 
     /**
-     * Constructor.
+     * WafuMiddleware constructor.
      *
-     * @param Kernel          $kernel
-     * @param LoggerInterface $logger
+     * @param Kernel          $kernel Kernel instance
+     * @param LoggerInterface $logger Logger instance
      */
     public function __construct(
         private Kernel          $kernel,
@@ -65,8 +65,8 @@ final class WafuMiddleware
     /**
      * Handle the incoming request.
      *
-     * @param Request $request
-     * @param Closure $next
+     * @param Request $request    Request instance
+     * @param Closure $next       Next closure
      * @param string  ...$modules Optional list of module aliases to run (empty = all configured modules).
      *
      * @return Response
@@ -169,9 +169,9 @@ final class WafuMiddleware
     /**
      * Normalize raw middleware parameter strings into a flat array of module aliases.
      *
-     * @param string[] $modules
+     * @param string[] $modules Modules array
      *
-     * @return string[]
+     * @return string[] Normalized modules array
      */
     private function normalizeModules(array $modules): array
     {
